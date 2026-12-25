@@ -1469,6 +1469,508 @@
       el.textContent = formatINR(sheets * ALBUM_SHEET_RATE);
     }
 
+    // ==================== AUTH & VIEW SWITCHING ====================
+    function updateAuthUI() {
+      const clientView = document.getElementById('clientView');
+      const adminView = document.getElementById('adminView');
+      const btnOpenLogin = document.getElementById('btnOpenLogin');
+      const btnLogout = document.getElementById('btnLogout');
+      const btnToggleClientView = document.getElementById('btnToggleClientView');
+      const btnUpiSettings = document.getElementById('btnUpiSettings');
+      const btnCloudSettings = document.getElementById('btnCloudSettings');
+
+      if (isAdminLoggedIn) {
+        if (btnOpenLogin) btnOpenLogin.classList.add('hidden');
+        if (btnLogout) btnLogout.classList.remove('hidden');
+        if (btnToggleClientView) btnToggleClientView.classList.remove('hidden');
+        if (btnUpiSettings) btnUpiSettings.classList.remove('hidden');
+        if (btnCloudSettings) btnCloudSettings.classList.remove('hidden');
+        if (showingClientViewInAdmin) {
+          if (clientView) clientView.classList.remove('hidden');
+          if (adminView) adminView.classList.add('hidden');
+          if (btnToggleClientView) btnToggleClientView.innerHTML = '<i class="fa-solid fa-gauge"></i><span class="hidden sm:inline">Admin View</span>';
+        } else {
+          if (clientView) clientView.classList.add('hidden');
+          if (adminView) adminView.classList.remove('hidden');
+          if (btnToggleClientView) btnToggleClientView.innerHTML = '<i class="fa-solid fa-users"></i><span class="hidden sm:inline">Client View</span>';
+        }
+      } else {
+        if (btnOpenLogin) btnOpenLogin.classList.remove('hidden');
+        if (btnLogout) btnLogout.classList.add('hidden');
+        if (btnToggleClientView) btnToggleClientView.classList.add('hidden');
+        if (btnUpiSettings) btnUpiSettings.classList.add('hidden');
+        if (btnCloudSettings) btnCloudSettings.classList.add('hidden');
+        if (clientView) clientView.classList.remove('hidden');
+        if (adminView) adminView.classList.add('hidden');
+      }
+    }
+
+    function toggleClientView() {
+      showingClientViewInAdmin = !showingClientViewInAdmin;
+      updateAuthUI();
+    }
+
+    function logoutAdmin() {
+      isAdminLoggedIn = false;
+      showingClientViewInAdmin = false;
+      try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
+      updateAuthUI();
+      showToast('Logged out successfully.');
+    }
+
+    function switchPublicTab(tab) {
+      const orderSec = document.getElementById('publicOrderSection');
+      const lookupSec = document.getElementById('publicLookupSection');
+      const btnOrder = document.getElementById('tabBtnPlaceOrder');
+      const btnLookup = document.getElementById('tabBtnLookup');
+      if (tab === 'order') {
+        orderSec.classList.remove('hidden');
+        lookupSec.classList.add('hidden');
+        btnOrder.className = 'px-5 py-2.5 rounded-xl text-sm font-bold transition bg-amber-500 text-zinc-950 shadow';
+        btnLookup.className = 'px-5 py-2.5 rounded-xl text-sm font-bold transition text-zinc-400 hover:text-white';
+      } else {
+        orderSec.classList.add('hidden');
+        lookupSec.classList.remove('hidden');
+        btnLookup.className = 'px-5 py-2.5 rounded-xl text-sm font-bold transition bg-amber-500 text-zinc-950 shadow';
+        btnOrder.className = 'px-5 py-2.5 rounded-xl text-sm font-bold transition text-zinc-400 hover:text-white';
+      }
+    }
+
+    function switchAdminTab(tab) {
+      currentAdminTab = tab;
+      document.getElementById('tabOrders').classList.toggle('hidden', tab !== 'orders');
+      document.getElementById('tabBills').classList.toggle('hidden', tab !== 'bills');
+      document.getElementById('tabPending').classList.toggle('hidden', tab !== 'pending');
+      const activeCls = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition bg-amber-500 text-zinc-950';
+      const inactiveCls = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-zinc-400 hover:text-white';
+      document.getElementById('adminTabBtnOrders').className = tab === 'orders' ? activeCls : inactiveCls;
+      document.getElementById('adminTabBtnBills').className = tab === 'bills' ? activeCls : inactiveCls;
+      document.getElementById('adminTabBtnPending').className = (tab === 'pending' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
+      renderAdminContent();
+    }
+
+    // ==================== ADMIN LOGIN (SUPABASE + FALLBACK) ====================
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = document.getElementById('loginUser').value.trim();
+      const pass = document.getElementById('loginPass').value;
+      let ok = false;
+
+      if (supabaseClient) {
+        try {
+          const { data, error } = await supabaseClient
+            .from('chinna_admins')
+            .select('username, password')
+            .eq('username', user)
+            .maybeSingle();
+          if (!error && data && data.password === pass) ok = true;
+        } catch (err) {}
+      }
+      if (!ok && user === 'admin' && pass === 'chinna123') ok = true;
+
+      if (ok) {
+        isAdminLoggedIn = true;
+        showingClientViewInAdmin = false;
+        try { localStorage.setItem(AUTH_STORAGE_KEY, '1'); } catch (err) {}
+        closeModal('loginModal');
+        updateAuthUI();
+        renderAdminContent();
+        showToast('Welcome back, Admin!');
+      } else {
+        showToast('Invalid Admin ID or Password!', 'error');
+      }
+    });
+
+    // ==================== CLIENT ORDER FORM & LOOKUP ====================
+    document.getElementById('clientOrderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const svc = document.getElementById('coService').value;
+      if (!svc) {
+        showToast('Please select an Order type.', 'error');
+        return;
+      }
+      const isAlbum = svc === 'Album Design';
+      const sheets = Math.max(1, Number(document.getElementById('coSheets').value || 1));
+      const price = isAlbum ? sheets * ALBUM_SHEET_RATE : (SERVICE_PRESETS[svc] || 0);
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+
+      const newOrder = {
+        id: generateOrderId(),
+        clientName: document.getElementById('coName').value.trim(),
+        phone: document.getElementById('coPhone').value.trim(),
+        service: svc,
+        eventDate: document.getElementById('coDate').value,
+        billDateTime: now.toISOString().slice(0, 16),
+        song: isAlbum ? '' : document.getElementById('coSong').value.trim(),
+        titles: document.getElementById('coTitles').value.trim(),
+        price,
+        paymentMode: 'PhonePe',
+        installments: [],
+        status: 'Pending Editing',
+        notes: (isAlbum ? `Album Sheets: ${sheets} (₹${ALBUM_SHEET_RATE}/sheet). ` : '') + document.getElementById('coNotes').value.trim()
+      };
+
+      records.unshift(newOrder);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      await saveOrderToSupabase(newOrder);
+      document.getElementById('clientOrderForm').reset();
+      onClientServiceChange();
+      openClientPayModal(newOrder.id);
+    });
+
+    function demoLookup(q) {
+      document.getElementById('clientLookupInput').value = q;
+      runClientLookup();
+    }
+
+    async function runClientLookup() {
+      currentClientQuery = document.getElementById('clientLookupInput').value.trim().toLowerCase();
+      if (!currentClientQuery) return;
+      if (supabaseClient) await loadFromSupabase();
+      renderClientLookup();
+    }
+
+    function renderClientLookup() {
+      const container = document.getElementById('clientLookupResults');
+      const emptyEl = document.getElementById('clientLookupEmpty');
+      if (!currentClientQuery) {
+        container.innerHTML = '';
+        emptyEl.classList.add('hidden');
+        return;
+      }
+      const matches = records.filter(r =>
+        (r.id || '').toLowerCase() === currentClientQuery ||
+        (r.phone || '').replace(/\D/g, '').includes(currentClientQuery.replace(/\D/g, '')) && currentClientQuery.replace(/\D/g, '').length >= 4
+      );
+      if (!matches.length) {
+        container.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+      container.innerHTML = matches.map(r => {
+        const paid = getPaidAmount(r);
+        const bal = calcBalance(r);
+        return `
+          <div class="bg-studio-card border border-zinc-800 rounded-2xl p-5 space-y-3 shadow-lg">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-xs font-extrabold text-amber-400">${r.id}</span>
+                <h4 class="text-base font-bold text-white">${r.clientName}</h4>
+                <p class="text-xs text-zinc-400">${r.service} • ${r.eventDate || 'Date TBD'}</p>
+              </div>
+              <div class="text-right space-y-1">
+                ${getStatusBadge(r.status)}
+                <div>${getPaymentStatusBadge(getPaymentStatus(r))}</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center bg-zinc-900/70 rounded-xl p-2.5 text-xs">
+              <div><span class="text-zinc-500 block">Total</span><span class="font-bold text-white">${formatINR(r.price)}</span></div>
+              <div><span class="text-zinc-500 block">Paid</span><span class="font-bold text-emerald-400">${formatINR(paid)}</span></div>
+              <div><span class="text-zinc-500 block">Balance</span><span class="font-bold text-rose-400">${formatINR(bal)}</span></div>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button onclick="openInvoiceModal('${r.id}')" class="flex-1 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold transition">View Invoice</button>
+              ${bal > 0 ? `<button onclick="openClientPayModal('${r.id}')" class="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition">Pay Now</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== CLIENT PAYMENT MODAL ====================
+    function openClientPayModal(id) {
+      const r = records.find(item => item.id === id);
+      if (!r) return;
+      const bal = calcBalance(r);
+      document.getElementById('cpOrderId').value = r.id;
+      document.getElementById('cpOrderSummary').textContent = `Order ID: ${r.id} • ${r.service}`;
+      document.getElementById('cpTotalAmount').textContent = formatINR(bal > 0 ? bal : r.price);
+      document.getElementById('cpPayNowAmount').value = bal > 0 ? bal : r.price;
+      document.getElementById('cpUpiId').textContent = upiSettings.upiId;
+      document.getElementById('cpUpiName').textContent = upiSettings.upiName;
+      document.getElementById('cpTxnRef').value = '';
+      setClientPayType('full');
+      toggleClientPayRef();
+      openModal('clientPayModal');
+    }
+
+    function setClientPayType(type) {
+      const id = document.getElementById('cpOrderId').value;
+      const r = records.find(item => item.id === id);
+      if (!r) return;
+      const bal = calcBalance(r) > 0 ? calcBalance(r) : r.price;
+      document.getElementById('cpBtnFull').className = type === 'full' ? 'py-2 px-3 rounded-xl text-xs font-bold bg-amber-500 text-zinc-950 transition' : 'py-2 px-3 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-300 hover:text-white transition';
+      document.getElementById('cpBtnAdvance').className = type === 'advance' ? 'py-2 px-3 rounded-xl text-xs font-bold bg-amber-500 text-zinc-950 transition' : 'py-2 px-3 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-300 hover:text-white transition';
+      document.getElementById('cpPayNowAmount').value = type === 'full' ? bal : Math.max(1, Math.round(bal / 2));
+      refreshClientPayLinks();
+    }
+
+    function refreshClientPayLinks() {
+      const id = document.getElementById('cpOrderId').value;
+      const amt = Number(document.getElementById('cpPayNowAmount').value || 0);
+      const link = getUpiDeepLink(amt, `Order ${id}`);
+      document.getElementById('btnPayPhonePe').href = link;
+      document.getElementById('btnPayPaytm').href = link;
+      document.getElementById('btnPayGPay').href = link;
+      document.getElementById('btnPayOtherUpi').href = link;
+      document.getElementById('cpQrImg').src = getQrImageUrl(amt, `Order ${id}`);
+    }
+
+    function selectClientPayApp(app) {
+      document.getElementById('cpAppUsed').value = app;
+      toggleClientPayRef();
+    }
+
+    function toggleClientPayRef() {
+      const isCash = document.getElementById('cpAppUsed').value === 'Cash';
+      document.getElementById('cpTxnRefWrap').classList.toggle('hidden', isCash);
+    }
+
+    document.getElementById('clientConfirmPayForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('cpOrderId').value;
+      const idx = records.findIndex(r => r.id === id);
+      if (idx === -1) return;
+      const app = document.getElementById('cpAppUsed').value;
+      const amt = Number(document.getElementById('cpPayNowAmount').value || 0);
+      const ref = document.getElementById('cpTxnRef').value.trim();
+      if (amt <= 0) {
+        showToast('Enter a valid amount.', 'error');
+        return;
+      }
+      const isCash = app === 'Cash';
+      records[idx].installments = records[idx].installments || [];
+      records[idx].installments.push({
+        id: `INS-${Date.now()}`,
+        date: new Date().toISOString().slice(0, 10),
+        mode: isCash ? 'Cash' : 'PhonePe',
+        cashAmount: isCash ? amt : 0,
+        phonepeAmount: isCash ? 0 : amt,
+        amount: amt,
+        note: `${app}${ref ? ' • UTR: ' + ref : ''}`
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      await saveOrderToSupabase(records[idx]);
+      closeModal('clientPayModal');
+      if (isAdminLoggedIn) renderAdminContent();
+      if (currentClientQuery) renderClientLookup();
+      openInvoiceModal(id);
+    });
+
+    // ==================== ADMIN RENDER & BILL BUILDER ====================
+    function renderAdminContent() {
+      const q = (document.getElementById('adminSearchInput')?.value || '').trim().toLowerCase();
+      const filtered = records.filter(r =>
+        !q ||
+        (r.id || '').toLowerCase().includes(q) ||
+        (r.clientName || '').toLowerCase().includes(q) ||
+        (r.phone || '').toLowerCase().includes(q) ||
+        (r.song || '').toLowerCase().includes(q) ||
+        (r.service || '').toLowerCase().includes(q)
+      );
+
+      let totalRev = 0, totalBal = 0, totalCash = 0, totalPhonePe = 0, pendingCount = 0;
+      records.forEach(r => {
+        totalRev += Number(r.price || 0);
+        totalBal += calcBalance(r);
+        if (r.status === 'Pending Editing' || r.status === 'In Progress') pendingCount++;
+        (r.installments || []).forEach(ins => {
+          totalCash += Number(ins.cashAmount || 0);
+          totalPhonePe += Number(ins.phonepeAmount || 0);
+        });
+      });
+
+      document.getElementById('statTotalOrders').textContent = records.length;
+      document.getElementById('statPendingEditings').textContent = pendingCount;
+      document.getElementById('statTotalRevenue').textContent = formatINR(totalRev);
+      document.getElementById('statBalanceDue').textContent = formatINR(totalBal);
+      document.getElementById('statCashCollected').textContent = formatINR(totalCash);
+      document.getElementById('statPhonePeCollected').textContent = formatINR(totalPhonePe);
+      document.getElementById('pendingBadge').textContent = pendingCount;
+
+      const ordersBody = document.getElementById('ordersTableBody');
+      ordersBody.innerHTML = filtered.map(r => `
+        <tr class="hover:bg-zinc-900/40 transition">
+          <td class="py-3 px-4 font-bold text-amber-400 text-xs">${r.id}</td>
+          <td class="py-3 px-4"><div class="font-semibold text-white">${r.clientName}</div><div class="text-[11px] text-zinc-400">${r.phone}</div></td>
+          <td class="py-3 px-4 text-xs text-zinc-200">${r.service}</td>
+          <td class="py-3 px-4">${renderSongDisplay(r.song)}</td>
+          <td class="py-3 px-4 text-xs text-zinc-300 max-w-[160px] truncate">${r.titles || '—'}</td>
+          <td class="py-3 px-4 text-xs text-zinc-400">${r.eventDate || '—'}</td>
+          <td class="py-3 px-4">${getStatusBadge(r.status)}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+            <button onclick="openQuickPayModal('${r.id}')" class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-[11px] font-bold">+ Pay</button>
+            <button onclick="openInvoiceModal('${r.id}')" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-[11px] font-bold">Bill</button>
+            <button onclick="openEditBillModal('${r.id}')" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-amber-400 text-[11px] font-bold">Edit</button>
+          </td>
+        </tr>
+      `).join('');
+      document.getElementById('ordersEmptyState').classList.toggle('hidden', filtered.length > 0);
+
+      const billsBody = document.getElementById('billsTableBody');
+      billsBody.innerHTML = filtered.map(r => `
+        <tr class="hover:bg-zinc-900/40 transition">
+          <td class="py-3 px-4 font-bold text-amber-400 text-xs">${r.id}</td>
+          <td class="py-3 px-4 font-semibold text-white">${r.clientName}</td>
+          <td class="py-3 px-4 text-xs text-zinc-300">${r.service}</td>
+          <td class="py-3 px-4 font-bold text-white">${formatINR(r.price)}</td>
+          <td class="py-3 px-4 font-bold text-emerald-400">${formatINR(getPaidAmount(r))}</td>
+          <td class="py-3 px-4 font-bold text-rose-400">${formatINR(calcBalance(r))}</td>
+          <td class="py-3 px-4">${getPaymentStatusBadge(getPaymentStatus(r))}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+            <button onclick="openQuickPayModal('${r.id}')" class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-[11px] font-bold">+ Pay</button>
+            <button onclick="openInvoiceModal('${r.id}')" class="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[11px] font-bold">Invoice</button>
+            <button onclick="shareWhatsApp('${r.id}')" class="px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 text-[11px] font-bold"><i class="fa-brands fa-whatsapp"></i></button>
+          </td>
+        </tr>
+      `).join('');
+      document.getElementById('billsEmptyState').classList.toggle('hidden', filtered.length > 0);
+
+      const pendingItems = filtered.filter(r => r.status === 'Pending Editing' || r.status === 'In Progress');
+      document.getElementById('pendingCardsGrid').innerHTML = pendingItems.map(r => `
+        <div class="bg-studio-card border border-zinc-800 rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-start justify-between">
+            <div><span class="text-xs font-extrabold text-amber-400">${r.id}</span><h4 class="font-bold text-white">${r.clientName}</h4></div>
+            ${getStatusBadge(r.status)}
+          </div>
+          <p class="text-xs text-zinc-300 font-semibold">${r.service} • ${r.eventDate || 'No date'}</p>
+          <div class="text-xs text-zinc-400">Song: ${renderSongDisplay(r.song)}</div>
+          <div class="text-xs text-zinc-400">Titles: ${r.titles || '—'}</div>
+          <div class="flex gap-2 pt-2">
+            <button onclick="openEditBillModal('${r.id}')" class="flex-1 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white">Update</button>
+            <button onclick="openInvoiceModal('${r.id}')" class="flex-1 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 text-xs font-bold">Bill</button>
+          </div>
+        </div>
+      `).join('');
+      document.getElementById('pendingEmptyState').classList.toggle('hidden', pendingItems.length > 0);
+    }
+
+    function openNewBillModal() {
+      document.getElementById('newBillModalTitle').textContent = 'Create New Bill / Order';
+      document.getElementById('billEditId').value = '';
+      document.getElementById('newBillForm').reset();
+      document.getElementById('installmentRowsContainer').innerHTML = '';
+      applyServicePreset();
+      updateBillCalculations();
+      openModal('newBillModal');
+    }
+
+    function openEditBillModal(id) {
+      const r = records.find(item => item.id === id);
+      if (!r) return;
+      document.getElementById('newBillModalTitle').textContent = `Edit Order & Bill — ${r.id}`;
+      document.getElementById('billEditId').value = r.id;
+      document.getElementById('billClientName').value = r.clientName || '';
+      document.getElementById('billClientPhone').value = r.phone || '';
+      document.getElementById('billService').value = r.service || 'Pre Wedding';
+      document.getElementById('billEventDate').value = r.eventDate || '';
+      document.getElementById('billStatus').value = r.status || 'Pending Editing';
+      document.getElementById('billSong').value = r.song || '';
+      document.getElementById('billTitles').value = r.titles || '';
+      document.getElementById('billPrice').value = r.price || 0;
+      document.getElementById('billPaymentMode').value = r.paymentMode || 'PhonePe';
+      document.getElementById('billNotes').value = r.notes || '';
+      const cont = document.getElementById('installmentRowsContainer');
+      cont.innerHTML = '';
+      (r.installments || []).forEach(ins => addInstallmentRow(ins));
+      document.getElementById('billSheetsWrap').classList.toggle('hidden', r.service !== 'Album Design');
+      updateBillCalculations();
+      openModal('newBillModal');
+    }
+
+    function applyServicePreset() {
+      const svc = document.getElementById('billService').value;
+      const isAlbum = svc === 'Album Design';
+      document.getElementById('billSheetsWrap').classList.toggle('hidden', !isAlbum);
+      document.getElementById('billPrice').value = isAlbum
+        ? Math.max(1, Number(document.getElementById('billSheets').value || 30)) * ALBUM_SHEET_RATE
+        : (SERVICE_PRESETS[svc] || 0);
+      updateBillCalculations();
+    }
+
+    function addInstallmentRow(ins = {}) {
+      const cont = document.getElementById('installmentRowsContainer');
+      const row = document.createElement('div');
+      row.className = 'ins-row grid grid-cols-12 gap-2 items-center';
+      row.innerHTML = `
+        <input type="date" value="${ins.date || new Date().toISOString().slice(0, 10)}" class="ins-date col-span-3 px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-white text-xs" />
+        <select class="ins-mode col-span-3 px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-white text-xs" onchange="updateBillCalculations()">
+          <option value="PhonePe" ${ins.mode === 'PhonePe' ? 'selected' : ''}>PhonePe</option>
+          <option value="Cash" ${ins.mode === 'Cash' ? 'selected' : ''}>Cash</option>
+          <option value="Split" ${ins.mode === 'Split' ? 'selected' : ''}>Split</option>
+        </select>
+        <input type="number" min="0" value="${ins.amount || 0}" placeholder="₹" oninput="updateBillCalculations()" class="ins-amount col-span-2 px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-white text-xs" />
+        <input type="text" value="${ins.note || ''}" placeholder="Note" class="ins-note col-span-3 px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-white text-xs" />
+        <button type="button" onclick="this.parentElement.remove(); updateBillCalculations();" class="col-span-1 text-rose-400 hover:text-rose-300 text-xs"><i class="fa-solid fa-trash"></i></button>
+      `;
+      cont.appendChild(row);
+    }
+
+    function collectInstallmentRows() {
+      const rows = document.querySelectorAll('#installmentRowsContainer .ins-row');
+      return Array.from(rows).map((row, idx) => {
+        const mode = row.querySelector('.ins-mode').value;
+        const amount = Number(row.querySelector('.ins-amount').value || 0);
+        return {
+          id: `INS-${Date.now()}-${idx}`,
+          date: row.querySelector('.ins-date').value,
+          mode,
+          cashAmount: mode === 'Cash' ? amount : (mode === 'Split' ? Math.round(amount / 2) : 0),
+          phonepeAmount: mode === 'PhonePe' ? amount : (mode === 'Split' ? amount - Math.round(amount / 2) : 0),
+          amount,
+          note: row.querySelector('.ins-note').value.trim()
+        };
+      }).filter(i => i.amount > 0);
+    }
+
+    // ==================== UPI & SUPABASE SETTINGS MODALS ====================
+    function openUpiSettingsModal() {
+      document.getElementById('setUpiId').value = upiSettings.upiId || '';
+      document.getElementById('setUpiName').value = upiSettings.upiName || '';
+      document.getElementById('setQrUrl').value = upiSettings.qrUrl || '';
+      openModal('upiSettingsModal');
+    }
+
+    document.getElementById('upiSettingsForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      upiSettings = {
+        upiId: document.getElementById('setUpiId').value.trim(),
+        upiName: document.getElementById('setUpiName').value.trim(),
+        qrUrl: document.getElementById('setQrUrl').value.trim()
+      };
+      localStorage.setItem(UPI_STORAGE_KEY, JSON.stringify(upiSettings));
+      renderClientPortalUpi();
+      if (supabaseClient) {
+        try {
+          await supabaseClient.from('chinna_settings').upsert({ key: 'upi', value: upiSettings }, { onConflict: 'key' });
+        } catch (err) {}
+      }
+      closeModal('upiSettingsModal');
+      showToast('UPI & QR settings saved!');
+    });
+
+    function openCloudSettingsModal() {
+      try {
+        const cfg = JSON.parse(localStorage.getItem(SUPA_CONFIG_KEY) || '{}');
+        document.getElementById('setSupaUrl').value = cfg.url || DEFAULT_SUPABASE_URL;
+        document.getElementById('setSupaKey').value = cfg.key || DEFAULT_SUPABASE_KEY;
+      } catch (e) {}
+      openModal('cloudSettingsModal');
+    }
+
+    document.getElementById('cloudSettingsForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const url = document.getElementById('setSupaUrl').value.trim();
+      const key = document.getElementById('setSupaKey').value.trim();
+      localStorage.setItem(SUPA_CONFIG_KEY, JSON.stringify({ url, key }));
+      initSupabase();
+      await loadFromSupabase();
+      closeModal('cloudSettingsModal');
+      showToast('Supabase settings saved & synced!');
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
       loadRecords();
       loadUpiSettings();
