@@ -1096,7 +1096,11 @@
     }
 
     async function saveOrderToSupabase(order) {
-      if (!supabaseClient || !order) return;
+      if (!supabaseClient) initSupabase();
+      if (!supabaseClient || !order) {
+        showToast('Supabase not connected! Check URL & Key.', 'error');
+        return;
+      }
       try {
         const { error } = await supabaseClient
           .from('chinna_orders')
