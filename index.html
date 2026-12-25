@@ -295,7 +295,7 @@
 
     <!-- Admin Tabs & Action Bar -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
-      <div class="inline-flex p-1 rounded-2xl bg-zinc-900 border border-zinc-800 self-start">
+      <div class="inline-flex flex-wrap p-1 rounded-2xl bg-zinc-900 border border-zinc-800 self-start gap-1">
         <button id="adminTabBtnOrders" onclick="switchAdminTab('orders')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition bg-amber-500 text-zinc-950">
           Orders
         </button>
@@ -305,6 +305,14 @@
         <button id="adminTabBtnPending" onclick="switchAdminTab('pending')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-zinc-400 hover:text-white flex items-center gap-1.5">
           Pending Editings
           <span id="pendingBadge" class="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 text-[10px]">0</span>
+        </button>
+        <button id="adminTabBtnPendingPayments" onclick="switchAdminTab('pendingPayments')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-zinc-400 hover:text-white flex items-center gap-1.5">
+          Pending Payments
+          <span id="pendingPaymentsBadge" class="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-[10px]">0</span>
+        </button>
+        <button id="adminTabBtnMonthly" onclick="switchAdminTab('monthly')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-zinc-400 hover:text-white flex items-center gap-1.5">
+          <i class="fa-solid fa-calendar-days text-[11px]"></i>
+          Monthly Report
         </button>
       </div>
 
@@ -367,6 +375,84 @@
       <div id="pendingCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       <div id="pendingEmptyState" class="hidden bg-studio-card border border-zinc-800 rounded-2xl py-12 text-center text-zinc-500 text-sm">
         All caught up! No pending editings right now.
+      </div>
+    </div>
+
+    <!-- Tab 4: Pending Payments -->
+    <div id="tabPendingPayments" class="hidden bg-studio-card border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+      <div class="p-4 border-b border-zinc-800 bg-rose-500/5 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-wallet text-rose-400"></i>
+            <span>Orders with Pending Payments</span>
+          </h3>
+          <p class="text-[11px] text-zinc-400">All orders where Balance Due is greater than ₹0.</p>
+        </div>
+        <span id="pendingPaymentsTotalLabel" class="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-extrabold">Total Due: ₹0</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-zinc-800 bg-zinc-900/60 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              <th class="py-3.5 px-4">Order ID</th>
+              <th class="py-3.5 px-4">Client</th>
+              <th class="py-3.5 px-4">Service</th>
+              <th class="py-3.5 px-4">Total</th>
+              <th class="py-3.5 px-4">Paid</th>
+              <th class="py-3.5 px-4">Balance Due</th>
+              <th class="py-3.5 px-4">Status</th>
+              <th class="py-3.5 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="pendingPaymentsTableBody" class="divide-y divide-zinc-800/70 text-sm"></tbody>
+        </table>
+      </div>
+      <div id="pendingPaymentsEmptyState" class="hidden py-12 text-center text-emerald-400 text-sm font-semibold">
+        All payments are cleared! No pending balances right now.
+      </div>
+    </div>
+
+    <!-- Tab 5: Monthly Report (Orders & Payments) -->
+    <div id="tabMonthly" class="hidden space-y-5">
+      <div class="bg-studio-card border border-zinc-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-chart-column text-amber-400"></i>
+            <span>Monthly Orders & Payments Summary</span>
+          </h3>
+          <p class="text-[11px] text-zinc-400">Track month-wise orders, billed amount, Cash/PhonePe collections & pending dues.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-xs text-zinc-400 font-semibold">Select Month:</label>
+          <select id="monthlyFilterSelect" onchange="renderMonthlyTab()"
+            class="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-xs font-semibold focus:outline-none focus:border-amber-500">
+            <option value="all">All Months</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Month Summary Cards -->
+      <div id="monthlyCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Monthly Orders & Payments Table -->
+      <div class="bg-studio-card border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-zinc-800 bg-zinc-900/60 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                <th class="py-3.5 px-4">Month</th>
+                <th class="py-3.5 px-4">Orders</th>
+                <th class="py-3.5 px-4">Billed</th>
+                <th class="py-3.5 px-4">Cash Collected</th>
+                <th class="py-3.5 px-4">PhonePe Collected</th>
+                <th class="py-3.5 px-4">Total Collected</th>
+                <th class="py-3.5 px-4 text-right">Pending Due</th>
+              </tr>
+            </thead>
+            <tbody id="monthlyTableBody" class="divide-y divide-zinc-800/70 text-sm"></tbody>
+          </table>
+        </div>
+        <div id="monthlyEmptyState" class="hidden py-12 text-center text-zinc-500 text-sm">No monthly data available yet.</div>
       </div>
     </div>
   </main>
@@ -1571,11 +1657,15 @@
       document.getElementById('tabOrders').classList.toggle('hidden', tab !== 'orders');
       document.getElementById('tabBills').classList.toggle('hidden', tab !== 'bills');
       document.getElementById('tabPending').classList.toggle('hidden', tab !== 'pending');
+      document.getElementById('tabPendingPayments').classList.toggle('hidden', tab !== 'pendingPayments');
+      document.getElementById('tabMonthly').classList.toggle('hidden', tab !== 'monthly');
       const activeCls = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition bg-amber-500 text-zinc-950';
       const inactiveCls = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-zinc-400 hover:text-white';
       document.getElementById('adminTabBtnOrders').className = tab === 'orders' ? activeCls : inactiveCls;
       document.getElementById('adminTabBtnBills').className = tab === 'bills' ? activeCls : inactiveCls;
       document.getElementById('adminTabBtnPending').className = (tab === 'pending' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
+      document.getElementById('adminTabBtnPendingPayments').className = (tab === 'pendingPayments' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
+      document.getElementById('adminTabBtnMonthly').className = (tab === 'monthly' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
       renderAdminContent();
     }
 
@@ -1878,6 +1968,122 @@
         </div>
       `).join('');
       document.getElementById('pendingEmptyState').classList.toggle('hidden', pendingItems.length > 0);
+
+      // Tab 4: Pending Payments
+      const pendingPayAll = records.filter(r => calcBalance(r) > 0);
+      const pendingPayFiltered = filtered.filter(r => calcBalance(r) > 0);
+      const pendingPayTotal = pendingPayFiltered.reduce((sum, r) => sum + calcBalance(r), 0);
+      document.getElementById('pendingPaymentsBadge').textContent = pendingPayAll.length;
+      document.getElementById('pendingPaymentsTotalLabel').textContent = `Total Due: ${formatINR(pendingPayTotal)}`;
+      document.getElementById('pendingPaymentsTableBody').innerHTML = pendingPayFiltered.map(r => `
+        <tr class="hover:bg-zinc-900/40 transition">
+          <td class="py-3 px-4 font-bold text-amber-400 text-xs">${r.id}</td>
+          <td class="py-3 px-4"><div class="font-semibold text-white">${r.clientName}</div><div class="text-[11px] text-zinc-400">${r.phone}</div></td>
+          <td class="py-3 px-4 text-xs text-zinc-300">${r.service}</td>
+          <td class="py-3 px-4 font-bold text-white">${formatINR(r.price)}</td>
+          <td class="py-3 px-4 font-bold text-emerald-400">${formatINR(getPaidAmount(r))}</td>
+          <td class="py-3 px-4 font-extrabold text-rose-400">${formatINR(calcBalance(r))}</td>
+          <td class="py-3 px-4">${getPaymentStatusBadge(getPaymentStatus(r))}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+            <button onclick="openQuickPayModal('${r.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[11px] font-bold">+ Pay</button>
+            <button onclick="openInvoiceModal('${r.id}')" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-[11px] font-bold">Bill</button>
+            <button onclick="shareWhatsApp('${r.id}')" class="px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 text-[11px] font-bold"><i class="fa-brands fa-whatsapp"></i></button>
+            <button onclick="openDeleteOrderModal('${r.id}')" title="Delete Order" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-[11px] font-bold"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>
+      `).join('');
+      document.getElementById('pendingPaymentsEmptyState').classList.toggle('hidden', pendingPayFiltered.length > 0);
+
+      // Tab 5: Monthly Report
+      renderMonthlyTab();
+    }
+
+    function getMonthKey(dateStr) {
+      if (!dateStr || typeof dateStr !== 'string') return 'Unknown';
+      const m = /^(\d{4}-\d{2})/.exec(dateStr.trim());
+      return m ? m[1] : 'Unknown';
+    }
+
+    function formatMonthLabel(key) {
+      if (key === 'Unknown') return 'No Date';
+      const [y, m] = key.split('-');
+      const d = new Date(Number(y), Number(m) - 1, 1);
+      return d.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+    }
+
+    function renderMonthlyTab() {
+      const monthMap = {};
+      const ensureMonth = (k) => {
+        if (!monthMap[k]) {
+          monthMap[k] = { key: k, orders: 0, billed: 0, cash: 0, phonepe: 0, collected: 0, due: 0 };
+        }
+        return monthMap[k];
+      };
+
+      records.forEach(r => {
+        const orderMonth = getMonthKey(r.eventDate || r.billDateTime || '');
+        const om = ensureMonth(orderMonth);
+        om.orders += 1;
+        om.billed += Number(r.price || 0);
+        om.due += calcBalance(r);
+
+        (r.installments || []).forEach(ins => {
+          const payMonth = getMonthKey(ins.date || r.billDateTime || '');
+          const pm = ensureMonth(payMonth);
+          const cash = Number(ins.cashAmount || 0);
+          const phonepe = Number(ins.phonepeAmount || 0);
+          pm.cash += cash;
+          pm.phonepe += phonepe;
+          pm.collected += Number(ins.amount || 0);
+        });
+      });
+
+      const keys = Object.keys(monthMap).sort((a, b) => (b > a ? 1 : -1));
+      const select = document.getElementById('monthlyFilterSelect');
+      const prevVal = select.value || 'all';
+      select.innerHTML = `<option value="all">All Months</option>` +
+        keys.map(k => `<option value="${k}" ${prevVal === k ? 'selected' : ''}>${formatMonthLabel(k)}</option>`).join('');
+
+      const activeKey = select.value;
+      const shownKeys = activeKey === 'all' ? keys : keys.filter(k => k === activeKey);
+
+      document.getElementById('monthlyCardsGrid').innerHTML = shownKeys.map(k => {
+        const m = monthMap[k];
+        return `
+          <div class="bg-studio-card border border-zinc-800 rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm font-extrabold text-amber-400">${formatMonthLabel(k)}</h4>
+              <span class="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-200 text-[11px] font-bold">${m.orders} Orders</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs bg-zinc-900/70 rounded-xl p-3">
+              <div><span class="text-zinc-500 block">Billed</span><span class="font-bold text-white">${formatINR(m.billed)}</span></div>
+              <div><span class="text-zinc-500 block">Collected</span><span class="font-bold text-emerald-400">${formatINR(m.collected)}</span></div>
+              <div><span class="text-zinc-500 block">Cash</span><span class="font-semibold text-teal-400">${formatINR(m.cash)}</span></div>
+              <div><span class="text-zinc-500 block">PhonePe</span><span class="font-semibold text-purple-400">${formatINR(m.phonepe)}</span></div>
+            </div>
+            <div class="flex items-center justify-between text-xs pt-1 border-t border-zinc-800/70">
+              <span class="text-zinc-400 font-semibold">Pending Due</span>
+              <span class="font-extrabold text-rose-400">${formatINR(m.due)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('monthlyTableBody').innerHTML = shownKeys.map(k => {
+        const m = monthMap[k];
+        return `
+          <tr class="hover:bg-zinc-900/40 transition">
+            <td class="py-3 px-4 font-bold text-amber-400 text-xs">${formatMonthLabel(k)}</td>
+            <td class="py-3 px-4 font-bold text-white">${m.orders}</td>
+            <td class="py-3 px-4 font-bold text-white">${formatINR(m.billed)}</td>
+            <td class="py-3 px-4 font-semibold text-teal-400">${formatINR(m.cash)}</td>
+            <td class="py-3 px-4 font-semibold text-purple-400">${formatINR(m.phonepe)}</td>
+            <td class="py-3 px-4 font-bold text-emerald-400">${formatINR(m.collected)}</td>
+            <td class="py-3 px-4 text-right font-extrabold text-rose-400">${formatINR(m.due)}</td>
+          </tr>
+        `;
+      }).join('');
+      document.getElementById('monthlyEmptyState').classList.toggle('hidden', shownKeys.length > 0);
     }
 
     function openNewBillModal() {
