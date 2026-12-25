@@ -1083,744 +1083,33 @@
       try {
         const rows = records.map(r => ({ id: r.id, data: r, updated_at: new Date().toISOString() }));
         if (rows.length > 0) {
-          await supabaseClient.from('chinna_orders').upsert(rows, { onConflict: 'id' });
+          const { error } = await supabaseClient.from('chinna_orders').upsert(rows, { onConflict: 'id' });
+          if (error) {
+            console.error('Supabase sync error:', error);
+            showToast('Supabase sync error: ' + error.message, 'error');
+          }
         }
-      } catch (e) {}
+      } catch (e) {
+        console.error('Supabase sync exception:', e);
+        showToast('Supabase connection error!', 'error');
+      }
     }
 
     async function saveOrderToSupabase(order) {
       if (!supabaseClient || !order) return;
       try {
-        await supabaseClient
+        const { error } = await supabaseClient
           .from('chinna_orders')
           .upsert({ id: order.id, data: order, updated_at: new Date().toISOString() }, { onConflict: 'id' });
-      } catch (e) {}
-    }
-
-    async function syncUpiToSupabase() {
-      if (!supabaseClient) return;
-      try {
-        await supabaseClient.from('chinna_settings').upsert({ key: 'upi', value: upiSettings }, { onConflict: 'key' });
-      } catch (e) {}
-    }
-
-    function openCloudSettingsModal() {
-      try {
-        const cfg = JSON.parse(localStorage.getItem(SUPA_CONFIG_KEY) || '{}');
-        document.getElementById('setSupaUrl').value = cfg.url || DEFAULT_SUPABASE_URL || '';
-        document.getElementById('setSupaKey').value = cfg.key || DEFAULT_SUPABASE_KEY || '';
-      } catch (e) {}
-      openModal('cloudSettingsModal');
-    }
-
-    document.getElementById('cloudSettingsForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const url = document.getElementById('setSupaUrl').value.trim().replace(/\/rest\/v1\/?$/, '');
-      const key = document.getElementById('setSupaKey').value.trim();
-      try {
-        localStorage.setItem(SUPA_CONFIG_KEY, JSON.stringify({ url, key }));
-      } catch (err) {}
-      initSupabase();
-      await syncRecordsToSupabase();
-      await syncUpiToSupabase();
-      closeModal('cloudSettingsModal');
-      showToast('Supabase settings saved & synced!');
-    });
-
-    document.getElementById('loginForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const user = document.getElementById('loginUser').value.trim();
-      const pass = document.getElementById('loginPass').value;
-
-      let authenticated = false;
-
-      // Try checking login from Supabase first
-      if (supabaseClient) {
-        try {
-          const { data, error } = await supabaseClient
-            .from('chinna_admins')
-            .select('username, password')
-            .eq('username', user)
-            .eq('password', pass)
-            .maybeSingle();
-          if (!error && data) {
-            authenticated = true;
-          }
-        } catch (err) {}
-      }
-
-      // Local fallback if offline or table not yet created
-      if (!authenticated && user === 'admin' && pass === 'chinna123') {
-        authenticated = true;
-      }
-
-      if (authenticated) {
-        isAdminLoggedIn = true;
-        showingClientViewInAdmin = false;
-        try { localStorage.setItem(AUTH_STORAGE_KEY, '1'); } catch (err) {}
-        closeModal('loginModal');
-        document.getElementById('loginForm').reset();
-        updateAuthUI();
-        renderAdminContent();
-        showToast('Welcome back, Chinna Edit Official!');
-      } else {
-        showToast('Invalid Admin ID or Password!', 'error');
-      }
-    });
-
-    function logoutAdmin() {
-      isAdminLoggedIn = false;
-      showingClientViewInAdmin = false;
-      try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (err) {}
-      updateAuthUI();
-      showToast('Logged out successfully.');
-    }
-
-    function toggleClientView() {
-      showingClientViewInAdmin = !showingClientViewInAdmin;
-      updateAuthUI();
-    }
-
-    function updateAuthUI() {
-      const showAdmin = isAdminLoggedIn && !showingClientViewInAdmin;
-      document.getElementById('adminView').classList.toggle('hidden', !showAdmin);
-      document.getElementById('clientView').classList.toggle('hidden', showAdmin);
-      document.getElementById('btnOpenLogin').classList.toggle('hidden', isAdminLoggedIn);
-      document.getElementById('btnLogout').classList.toggle('hidden', !isAdminLoggedIn);
-      document.getElementById('btnUpiSettings').classList.toggle('hidden', !isAdminLoggedIn);
-      document.getElementById('btnCloudSettings').classList.toggle('hidden', !isAdminLoggedIn);
-      const toggleBtn = document.getElementById('btnToggleClientView');
-      toggleBtn.classList.toggle('hidden', !isAdminLoggedIn);
-      toggleBtn.querySelector('span').textContent = showingClientViewInAdmin ? 'Dashboard' : 'Client View';
-    }
-
-    // ==================== UPI / QR SETTINGS ====================
-    function loadUpiSettings() {
-      try {
-        const saved = localStorage.getItem(UPI_STORAGE_KEY);
-        if (saved) upiSettings = { ...upiSettings, ...JSON.parse(saved) };
-      } catch (e) {}
-      renderClientPortalUpi();
-    }
-
-    function getUpiDeepLink(amount = 0, note = 'Chinna Edit Official') {
-      const params = new URLSearchParams({
-        pa: upiSettings.upiId,
-        pn: upiSettings.upiName,
-        cu: 'INR',
-        tn: note
-      });
-      if (amount > 0) params.set('am', String(amount));
-      return `upi://pay?${params.toString()}`;
-    }
-
-    function getQrImageUrl(amount = 0, note = 'Chinna Edit Official') {
-      if (upiSettings.qrUrl && upiSettings.qrUrl.trim()) return upiSettings.qrUrl.trim();
-      return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(getUpiDeepLink(amount, note))}`;
-    }
-
-    function renderClientPortalUpi() {
-      document.getElementById('clientPortalUpiId').textContent = upiSettings.upiId;
-      document.getElementById('clientPortalUpiName').textContent = upiSettings.upiName;
-      document.getElementById('clientPortalQrImg').src = getQrImageUrl(0, 'Chinna Edit Official');
-    }
-
-    function copyUpiId() {
-      const temp = document.createElement('input');
-      temp.value = upiSettings.upiId;
-      document.body.appendChild(temp);
-      temp.select();
-      document.execCommand('copy');
-      document.body.removeChild(temp);
-      showToast(`Copied UPI ID: ${upiSettings.upiId}`);
-    }
-
-    function openUpiSettingsModal() {
-      document.getElementById('setUpiId').value = upiSettings.upiId;
-      document.getElementById('setUpiName').value = upiSettings.upiName;
-      document.getElementById('setQrUrl').value = upiSettings.qrUrl || '';
-      openModal('upiSettingsModal');
-    }
-
-    document.getElementById('upiSettingsForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      upiSettings = {
-        upiId: document.getElementById('setUpiId').value.trim(),
-        upiName: document.getElementById('setUpiName').value.trim(),
-        qrUrl: document.getElementById('setQrUrl').value.trim()
-      };
-      try {
-        localStorage.setItem(UPI_STORAGE_KEY, JSON.stringify(upiSettings));
-      } catch (err) {}
-      syncUpiToSupabase();
-      renderClientPortalUpi();
-      closeModal('upiSettingsModal');
-      showToast('UPI ID & QR Code updated!');
-    });
-
-    // ==================== CLIENT PORTAL ====================
-    function onClientServiceChange() {
-      const isAlbum = document.getElementById('coService').value === 'Album Design';
-      document.getElementById('coSheetsWrap').classList.toggle('hidden', !isAlbum);
-      document.getElementById('coSongWrap').classList.toggle('hidden', isAlbum);
-      document.getElementById('coTitlesWrap').classList.toggle('sm:col-span-2', isAlbum);
-      if (isAlbum) document.getElementById('coSong').value = '';
-      updateClientEstimatedPrice();
-    }
-
-    function updateClientEstimatedPrice() {
-      const sheets = Math.max(1, Number(document.getElementById('coSheets').value || 1));
-      document.getElementById('coEstimatedPrice').textContent = formatINR(sheets * ALBUM_SHEET_RATE);
-    }
-
-    function switchPublicTab(tab) {
-      const isOrder = tab === 'order';
-      document.getElementById('publicOrderSection').classList.toggle('hidden', !isOrder);
-      document.getElementById('publicLookupSection').classList.toggle('hidden', isOrder);
-      document.getElementById('tabBtnPlaceOrder').className = isOrder
-        ? 'px-5 py-2.5 rounded-xl text-sm font-bold transition bg-amber-500 text-zinc-950 shadow'
-        : 'px-5 py-2.5 rounded-xl text-sm font-bold transition text-zinc-400 hover:text-white';
-      document.getElementById('tabBtnLookup').className = !isOrder
-        ? 'px-5 py-2.5 rounded-xl text-sm font-bold transition bg-amber-500 text-zinc-950 shadow'
-        : 'px-5 py-2.5 rounded-xl text-sm font-bold transition text-zinc-400 hover:text-white';
-    }
-
-    document.getElementById('clientOrderForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const service = document.getElementById('coService').value;
-      const newId = generateOrderId();
-      const now = new Date();
-      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-
-      let price = SERVICE_PRESETS[service] ?? 0;
-      let sheetsNote = '';
-      if (service === 'Album Design') {
-        const sheets = Math.max(1, Number(document.getElementById('coSheets').value || 30));
-        price = sheets * ALBUM_SHEET_RATE;
-        sheetsNote = `${sheets} sheets @ ₹${ALBUM_SHEET_RATE}/sheet. `;
-      }
-
-      const newOrder = {
-        id: newId,
-        clientName: document.getElementById('coName').value.trim(),
-        phone: document.getElementById('coPhone').value.trim(),
-        service,
-        song: service === 'Album Design' ? '' : document.getElementById('coSong').value.trim(),
-        titles: document.getElementById('coTitles').value.trim(),
-        eventDate: document.getElementById('coDate').value,
-        billDateTime: now.toISOString().slice(0, 16),
-        price,
-        paymentMode: 'PhonePe',
-        installments: [],
-        status: 'Pending Editing',
-        notes: (sheetsNote + document.getElementById('coNotes').value.trim()).trim()
-      };
-
-      records.unshift(newOrder);
-      saveRecords();
-      saveOrderToSupabase(newOrder);
-      document.getElementById('clientOrderForm').reset();
-      onClientServiceChange();
-      showToast(`Order placed! Your Order ID is ${newId}`);
-
-      currentClientQuery = newOrder.id.toLowerCase();
-      document.getElementById('clientLookupInput').value = newOrder.id;
-      switchPublicTab('lookup');
-      renderClientLookup();
-      openClientPayModal(newOrder.id);
-    });
-
-    // ==================== INSTANT CLIENT PAYMENT MODAL ====================
-    let cpCurrentTotal = 0;
-
-    function openClientPayModal(orderId) {
-      const r = records.find(item => item.id === orderId);
-      if (!r) return;
-      const bal = calcBalance(r);
-      cpCurrentTotal = bal > 0 ? bal : Number(r.price || 0);
-
-      document.getElementById('cpOrderId').value = r.id;
-      document.getElementById('cpOrderSummary').textContent = `Order ID: ${r.id} • ${r.service} (${r.clientName})`;
-      document.getElementById('cpTotalAmount').textContent = formatINR(cpCurrentTotal);
-      document.getElementById('cpUpiId').textContent = upiSettings.upiId;
-      document.getElementById('cpUpiName').textContent = upiSettings.upiName;
-      document.getElementById('cpTxnRef').value = '';
-
-      setClientPayType('full');
-      openModal('clientPayModal');
-    }
-
-    function setClientPayType(type) {
-      const isFull = type === 'full';
-      document.getElementById('cpBtnFull').className = isFull
-        ? 'py-2 px-3 rounded-xl text-xs font-bold bg-amber-500 text-zinc-950 transition'
-        : 'py-2 px-3 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-300 hover:text-white transition';
-      document.getElementById('cpBtnAdvance').className = !isFull
-        ? 'py-2 px-3 rounded-xl text-xs font-bold bg-amber-500 text-zinc-950 transition'
-        : 'py-2 px-3 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-300 hover:text-white transition';
-
-      const amtInput = document.getElementById('cpPayNowAmount');
-      if (isFull) {
-        amtInput.value = cpCurrentTotal;
-      } else {
-        amtInput.value = Math.max(100, Math.round(cpCurrentTotal / 2));
-        amtInput.focus();
-      }
-      refreshClientPayLinks();
-    }
-
-    function refreshClientPayLinks() {
-      const orderId = document.getElementById('cpOrderId').value;
-      const amt = Math.max(0, Number(document.getElementById('cpPayNowAmount').value || 0));
-      const note = `Chinna Edit ${orderId}`;
-      const params = new URLSearchParams({
-        pa: upiSettings.upiId,
-        pn: upiSettings.upiName,
-        cu: 'INR',
-        tn: note
-      });
-      if (amt > 0) params.set('am', String(amt));
-      const queryStr = params.toString();
-
-      document.getElementById('btnPayPhonePe').href = `phonepe://pay?${queryStr}`;
-      document.getElementById('btnPayPaytm').href = `paytmmp://pay?${queryStr}`;
-      document.getElementById('btnPayGPay').href = `tez://upi/pay?${queryStr}`;
-      document.getElementById('btnPayOtherUpi').href = `upi://pay?${queryStr}`;
-      document.getElementById('cpQrImg').src = getQrImageUrl(amt, note);
-    }
-
-    function selectClientPayApp(appName) {
-      document.getElementById('cpAppUsed').value = appName;
-      toggleClientPayRef();
-    }
-
-    function toggleClientPayRef() {
-      const isCash = document.getElementById('cpAppUsed').value === 'Cash';
-      document.getElementById('cpTxnRefWrap').classList.toggle('hidden', isCash);
-      if (isCash) document.getElementById('cpTxnRef').value = '';
-    }
-
-    document.getElementById('clientConfirmPayForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const orderId = document.getElementById('cpOrderId').value;
-      const idx = records.findIndex(r => r.id === orderId);
-      if (idx === -1) return;
-
-      const amount = Number(document.getElementById('cpPayNowAmount').value || 0);
-      if (amount <= 0) {
-        showToast('Please enter a valid payment amount.', 'error');
-        return;
-      }
-
-      const appUsed = document.getElementById('cpAppUsed').value;
-      const isCash = appUsed === 'Cash';
-      const txnRef = document.getElementById('cpTxnRef').value.trim();
-      const today = new Date().toISOString().slice(0, 10);
-      const noteText = isCash
-        ? 'Paid by Cash'
-        : `Paid via ${appUsed}${txnRef ? ` (UTR: ${txnRef})` : ''}`;
-
-      records[idx].installments = records[idx].installments || [];
-      records[idx].installments.push({
-        id: `INS-${Date.now()}`,
-        date: today,
-        mode: isCash ? 'Cash' : 'PhonePe',
-        cashAmount: isCash ? amount : 0,
-        phonepeAmount: isCash ? 0 : amount,
-        amount,
-        note: noteText
-      });
-
-      saveRecords();
-      saveOrderToSupabase(records[idx]);
-      closeModal('clientPayModal');
-      renderClientLookup();
-      showToast(`Payment of ${formatINR(amount)} recorded on your bill!`);
-    });
-
-    function demoLookup(val) {
-      document.getElementById('clientLookupInput').value = val;
-      runClientLookup();
-    }
-
-    async function runClientLookup() {
-      currentClientQuery = (document.getElementById('clientLookupInput').value || '').trim().toLowerCase();
-      if (currentClientQuery && supabaseClient) {
-        try {
-          const { data, error } = await supabaseClient.from('chinna_orders').select('id, data');
-          if (!error && Array.isArray(data) && data.length > 0) {
-            records = data.map(row => normalizeRecord(row.data));
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-          }
-        } catch (e) {}
-      }
-      renderClientLookup();
-    }
-
-    function renderClientLookup() {
-      const list = document.getElementById('clientLookupResults');
-      const empty = document.getElementById('clientLookupEmpty');
-      list.innerHTML = '';
-
-      if (!currentClientQuery) {
-        empty.classList.add('hidden');
-        return;
-      }
-
-      const matches = records.filter(r =>
-        (r.id || '').toLowerCase() === currentClientQuery ||
-        (r.phone || '').toLowerCase() === currentClientQuery
-      );
-
-      empty.classList.toggle('hidden', matches.length > 0);
-      matches.forEach(r => {
-        const paid = getPaidAmount(r);
-        const bal = calcBalance(r);
-        const payStatus = getPaymentStatus(r);
-        const insHtml = (r.installments || []).length
-          ? r.installments.map(ins => `
-              <div class="flex items-center justify-between gap-2 text-[11px] py-1.5 border-b border-zinc-800/70 last:border-0">
-                <div>
-                  <span class="text-zinc-300 font-semibold">${ins.date}</span>
-                  <span class="text-zinc-500">• ${ins.mode}</span>
-                  ${ins.note ? `<span class="text-zinc-400">(${ins.note})</span>` : ''}
-                  <div class="text-[10px] text-zinc-500">${formatInstallmentBreakdown(ins)}</div>
-                </div>
-                <span class="font-bold text-emerald-400 shrink-0">${formatINR(ins.amount)}</span>
-              </div>
-            `).join('')
-          : '<p class="text-[11px] text-zinc-500 py-1">No installments recorded yet.</p>';
-
-        list.innerHTML += `
-          <div class="bg-studio-card border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-lg">
-            <div>
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="text-xs font-extrabold text-amber-400 tracking-wide">${r.id}</span>
-                <div class="flex items-center gap-1.5">
-                  ${getPaymentStatusBadge(payStatus)}
-                  ${getStatusBadge(r.status)}
-                </div>
-              </div>
-              <h3 class="text-lg font-bold text-white mt-2">${r.service}</h3>
-              <p class="text-xs text-zinc-400 mt-0.5">${r.clientName} • Event Date: ${r.eventDate || 'TBD'}</p>
-
-              <div class="mt-3 space-y-1.5 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 text-xs">
-                <div class="flex items-start gap-2">
-                  <span class="text-zinc-500 font-semibold shrink-0">Song:</span>
-                  <div>${renderSongDisplay(r.song)}</div>
-                </div>
-                <div class="flex items-start gap-2">
-                  <span class="text-zinc-500 font-semibold shrink-0">Titles:</span>
-                  <span class="text-zinc-200">${r.titles || '—'}</span>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-3 gap-2 mt-3 bg-zinc-900/80 border border-zinc-800 rounded-xl p-3 text-center">
-                <div>
-                  <p class="text-[10px] uppercase text-zinc-500 font-bold">Price</p>
-                  <p class="text-sm font-bold text-white mt-0.5">${formatINR(r.price)}</p>
-                </div>
-                <div>
-                  <p class="text-[10px] uppercase text-zinc-500 font-bold">Paid</p>
-                  <p class="text-sm font-bold text-emerald-400 mt-0.5">${formatINR(paid)}</p>
-                </div>
-                <div>
-                  <p class="text-[10px] uppercase text-zinc-500 font-bold">Balance</p>
-                  <p class="text-sm font-bold ${bal > 0 ? 'text-rose-400' : 'text-zinc-400'} mt-0.5">${formatINR(bal)}</p>
-                </div>
-              </div>
-
-              <div class="mt-3 bg-zinc-900/50 border border-zinc-800 rounded-xl p-3">
-                <p class="text-[10px] uppercase tracking-wider font-bold text-amber-400 mb-1">Installment History</p>
-                ${insHtml}
-              </div>
-            </div>
-            <div class="flex items-center gap-2 pt-2 border-t border-zinc-800">
-              ${bal > 0 ? `
-                <button onclick="openClientPayModal('${r.id}')" class="px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-bolt"></i>
-                  <span>Pay Now</span>
-                </button>
-              ` : ''}
-              <button onclick="openInvoiceModal('${r.id}')" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold transition flex items-center justify-center gap-1.5">
-                <i class="fa-solid fa-print"></i>
-                <span>View / Print Invoice</span>
-              </button>
-              <button onclick="shareWhatsApp('${r.id}')" class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-bold transition">
-                <i class="fa-brands fa-whatsapp"></i>
-              </button>
-            </div>
-          </div>
-        `;
-      });
-    }
-
-    // ==================== ADMIN DASHBOARD ====================
-    function switchAdminTab(tab) {
-      currentAdminTab = tab;
-      document.getElementById('tabOrders').classList.toggle('hidden', tab !== 'orders');
-      document.getElementById('tabBills').classList.toggle('hidden', tab !== 'bills');
-      document.getElementById('tabPending').classList.toggle('hidden', tab !== 'pending');
-
-      const activeClass = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition bg-amber-500 text-zinc-950';
-      const inactiveClass = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-zinc-400 hover:text-white';
-      document.getElementById('adminTabBtnOrders').className = tab === 'orders' ? activeClass : inactiveClass;
-      document.getElementById('adminTabBtnBills').className = tab === 'bills' ? activeClass : inactiveClass;
-      document.getElementById('adminTabBtnPending').className = (tab === 'pending' ? activeClass : inactiveClass) + ' flex items-center gap-1.5';
-    }
-
-    function updateOrderStatus(id, newStatus) {
-      const idx = records.findIndex(r => r.id === id);
-      if (idx === -1) return;
-      records[idx].status = newStatus;
-      saveRecords();
-      renderAdminContent();
-      showToast(`${id} marked as ${newStatus}`);
-    }
-
-    function deleteRecord(id) {
-      records = records.filter(r => r.id !== id);
-      saveRecords();
-      if (supabaseClient) {
-        supabaseClient.from('chinna_orders').delete().eq('id', id).then(() => {});
-      }
-      renderAdminContent();
-      showToast(`Deleted ${id}`);
-    }
-
-    function renderAdminContent() {
-      const totalOrders = records.length;
-      const pendingListAll = records.filter(r => r.status !== 'Completed' && r.status !== 'Delivered');
-      const totalRevenue = records.reduce((s, r) => s + Number(r.price || 0), 0);
-      const balanceDue = records.reduce((s, r) => s + calcBalance(r), 0);
-
-      let cashCollected = 0;
-      let phonePeCollected = 0;
-      records.forEach(r => {
-        (r.installments || []).forEach(ins => {
-          if (ins.mode === 'Cash') cashCollected += Number(ins.amount || 0);
-          else if (ins.mode === 'PhonePe') phonePeCollected += Number(ins.amount || 0);
-          else if (ins.mode === 'Split') {
-            cashCollected += Number(ins.cashAmount || 0);
-            phonePeCollected += Number(ins.phonepeAmount || 0);
-          }
-        });
-      });
-
-      document.getElementById('statTotalOrders').textContent = totalOrders;
-      document.getElementById('statPendingEditings').textContent = pendingListAll.length;
-      document.getElementById('statTotalRevenue').textContent = formatINR(totalRevenue);
-      document.getElementById('statBalanceDue').textContent = formatINR(balanceDue);
-      document.getElementById('statCashCollected').textContent = formatINR(cashCollected);
-      document.getElementById('statPhonePeCollected').textContent = formatINR(phonePeCollected);
-      document.getElementById('pendingBadge').textContent = pendingListAll.length;
-
-      const q = (document.getElementById('adminSearchInput').value || '').trim().toLowerCase();
-      const filtered = records.filter(r =>
-        (r.clientName || '').toLowerCase().includes(q) ||
-        (r.phone || '').toLowerCase().includes(q) ||
-        (r.id || '').toLowerCase().includes(q) ||
-        (r.service || '').toLowerCase().includes(q) ||
-        (r.song || '').toLowerCase().includes(q) ||
-        (r.titles || '').toLowerCase().includes(q)
-      );
-
-      // Orders Table
-      const ordersBody = document.getElementById('ordersTableBody');
-      ordersBody.innerHTML = '';
-      document.getElementById('ordersEmptyState').classList.toggle('hidden', filtered.length > 0);
-      filtered.forEach(r => {
-        ordersBody.innerHTML += `
-          <tr class="hover:bg-zinc-900/40 transition align-top">
-            <td class="py-3.5 px-4 font-bold text-amber-400 whitespace-nowrap">${r.id}</td>
-            <td class="py-3.5 px-4 whitespace-nowrap">
-              <div class="font-semibold text-white">${r.clientName}</div>
-              <div class="text-xs text-zinc-400">${r.phone}</div>
-            </td>
-            <td class="py-3.5 px-4 font-medium text-zinc-200 whitespace-nowrap">${r.service}</td>
-            <td class="py-3.5 px-4 max-w-[200px]">${renderSongDisplay(r.song)}</td>
-            <td class="py-3.5 px-4 text-xs text-zinc-300 max-w-[190px]">${r.titles || '<span class="text-zinc-500">—</span>'}</td>
-            <td class="py-3.5 px-4 text-xs text-zinc-400 whitespace-nowrap">${r.eventDate || '—'}</td>
-            <td class="py-3.5 px-4 whitespace-nowrap">
-              <select onchange="updateOrderStatus('${r.id}', this.value)" class="bg-zinc-900 border border-zinc-700 text-xs font-semibold text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-amber-500">
-                ${['Pending Editing', 'In Progress', 'Completed', 'Delivered'].map(st => `<option value="${st}" ${r.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-              </select>
-            </td>
-            <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-1">
-              <button onclick="openQuickPayModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold text-emerald-400" title="Add Payment / Installment">+ Pay</button>
-              <button onclick="openEditBillModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200" title="Edit Order / Bill">Edit</button>
-              <button onclick="openInvoiceModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-400" title="View Bill">Bill</button>
-              <button onclick="deleteRecord('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-xs font-bold text-rose-400" title="Delete"><i class="fa-solid fa-trash"></i></button>
-            </td>
-          </tr>
-        `;
-      });
-
-      // Bills Table
-      const billsBody = document.getElementById('billsTableBody');
-      billsBody.innerHTML = '';
-      document.getElementById('billsEmptyState').classList.toggle('hidden', filtered.length > 0);
-      filtered.forEach(r => {
-        const paid = getPaidAmount(r);
-        const bal = calcBalance(r);
-        const payStatus = getPaymentStatus(r);
-        billsBody.innerHTML += `
-          <tr class="hover:bg-zinc-900/40 transition">
-            <td class="py-3.5 px-4 font-bold text-amber-400 whitespace-nowrap">${r.id}</td>
-            <td class="py-3.5 px-4">
-              <div class="font-semibold text-white">${r.clientName}</div>
-              <div class="text-xs text-zinc-400">${r.phone}</div>
-            </td>
-            <td class="py-3.5 px-4 text-zinc-200 whitespace-nowrap">${r.service}</td>
-            <td class="py-3.5 px-4 font-bold text-white whitespace-nowrap">${formatINR(r.price)}</td>
-            <td class="py-3.5 px-4 text-emerald-400 font-semibold whitespace-nowrap">${formatINR(paid)}</td>
-            <td class="py-3.5 px-4 font-bold whitespace-nowrap ${bal > 0 ? 'text-rose-400' : 'text-zinc-500'}">${formatINR(bal)}</td>
-            <td class="py-3.5 px-4 whitespace-nowrap">
-              ${getPaymentStatusBadge(payStatus)}
-              <div class="text-[10px] text-zinc-500 mt-0.5">${(r.installments || []).length} installment(s)</div>
-            </td>
-            <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-1">
-              <button onclick="openQuickPayModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold text-emerald-400">+ Pay</button>
-              <button onclick="openEditBillModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200">Edit</button>
-              <button onclick="openInvoiceModal('${r.id}')" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold">Invoice</button>
-              <button onclick="shareWhatsApp('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-bold"><i class="fa-brands fa-whatsapp"></i></button>
-            </td>
-          </tr>
-        `;
-      });
-
-      // Pending Editings Cards
-      const pendingFiltered = filtered.filter(r => r.status !== 'Completed' && r.status !== 'Delivered');
-      const pendingGrid = document.getElementById('pendingCardsGrid');
-      pendingGrid.innerHTML = '';
-      document.getElementById('pendingEmptyState').classList.toggle('hidden', pendingFiltered.length > 0);
-      pendingFiltered.forEach(r => {
-        pendingGrid.innerHTML += `
-          <div class="bg-studio-card border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-lg">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-extrabold text-amber-400">${r.id}</span>
-                ${getStatusBadge(r.status)}
-              </div>
-              <h4 class="text-base font-bold text-white mt-2">${r.service}</h4>
-              <p class="text-xs text-zinc-400">${r.clientName} • ${r.phone}</p>
-              <div class="mt-3 space-y-1.5 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 text-xs">
-                <div><span class="text-zinc-500 font-semibold">Song:</span> ${renderSongDisplay(r.song)}</div>
-                <div><span class="text-zinc-500 font-semibold">Titles:</span> <span class="text-zinc-200">${r.titles || '—'}</span></div>
-                ${r.notes ? `<div class="text-zinc-400 pt-1 border-t border-zinc-800/70">${r.notes}</div>` : ''}
-              </div>
-            </div>
-            <div class="flex items-center gap-2 pt-2 border-t border-zinc-800">
-              <button onclick="updateOrderStatus('${r.id}', 'Completed')" class="flex-1 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-bold transition">Mark Completed</button>
-              <button onclick="openEditBillModal('${r.id}')" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold">Edit</button>
-            </div>
-          </div>
-        `;
-      });
-    }
-
-    // ==================== ADMIN BILL MODAL & INSTALLMENT BUILDER ====================
-    function addInstallmentRow(ins = null) {
-      const container = document.getElementById('installmentRowsContainer');
-      const today = new Date().toISOString().slice(0, 10);
-      const data = ins || { date: today, mode: 'PhonePe', cashAmount: 0, phonepeAmount: 0, amount: 0, note: '' };
-      const row = document.createElement('div');
-      row.className = 'ins-row bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2';
-      row.innerHTML = `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <input type="date" class="ins-date px-2.5 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-xs" value="${data.date || today}" />
-          <select class="ins-mode px-2.5 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-xs" onchange="onInstallmentModeChange(this)">
-            <option value="PhonePe" ${data.mode === 'PhonePe' ? 'selected' : ''}>PhonePe</option>
-            <option value="Cash" ${data.mode === 'Cash' ? 'selected' : ''}>Cash</option>
-            <option value="Split" ${data.mode === 'Split' ? 'selected' : ''}>Split</option>
-          </select>
-          <input type="text" class="ins-note px-2.5 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-xs" placeholder="Note (Advance, etc.)" value="${data.note || ''}" />
-          <button type="button" onclick="this.closest('.ins-row').remove(); updateBillCalculations();" class="px-2.5 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold">Remove</button>
-        </div>
-        <div class="ins-single-wrap ${data.mode === 'Split' ? 'hidden' : ''}">
-          <input type="number" min="0" class="ins-amount w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-xs" placeholder="Amount (₹)" value="${data.amount || 0}" oninput="updateBillCalculations()" />
-        </div>
-        <div class="ins-split-wrap ${data.mode === 'Split' ? '' : 'hidden'} grid grid-cols-2 gap-2">
-          <input type="number" min="0" class="ins-cash px-3 py-2 rounded-lg bg-zinc-900 border border-teal-700/60 text-white text-xs" placeholder="Cash Amount (₹)" value="${data.cashAmount || 0}" oninput="updateBillCalculations()" />
-          <input type="number" min="0" class="ins-phonepe px-3 py-2 rounded-lg bg-zinc-900 border border-purple-700/60 text-white text-xs" placeholder="PhonePe Amount (₹)" value="${data.phonepeAmount || 0}" oninput="updateBillCalculations()" />
-        </div>
-      `;
-      container.appendChild(row);
-      updateBillCalculations();
-    }
-
-    function onInstallmentModeChange(selectEl) {
-      const row = selectEl.closest('.ins-row');
-      const isSplit = selectEl.value === 'Split';
-      row.querySelector('.ins-single-wrap').classList.toggle('hidden', isSplit);
-      row.querySelector('.ins-split-wrap').classList.toggle('hidden', !isSplit);
-      updateBillCalculations();
-    }
-
-    function collectInstallmentRows() {
-      const rows = Array.from(document.querySelectorAll('#installmentRowsContainer .ins-row'));
-      return rows.map((row, i) => {
-        const mode = row.querySelector('.ins-mode').value;
-        const date = row.querySelector('.ins-date').value;
-        const note = row.querySelector('.ins-note').value.trim();
-        let cashAmount = 0;
-        let phonepeAmount = 0;
-        let amount = 0;
-        if (mode === 'Split') {
-          cashAmount = Number(row.querySelector('.ins-cash').value || 0);
-          phonepeAmount = Number(row.querySelector('.ins-phonepe').value || 0);
-          amount = cashAmount + phonepeAmount;
+        if (error) {
+          console.error('Supabase save order error:', error);
+          showToast('Supabase save failed: ' + error.message, 'error');
         } else {
-          amount = Number(row.querySelector('.ins-amount').value || 0);
-          if (mode === 'Cash') cashAmount = amount;
-          else phonepeAmount = amount;
+          showToast(`Order ${order.id} saved to Supabase!`);
         }
-        return { id: `INS-${Date.now()}-${i}`, date, mode, cashAmount, phonepeAmount, amount, note };
-      }).filter(ins => ins.amount > 0);
-    }
-
-    function openNewBillModal() {
-      document.getElementById('billEditId').value = '';
-      document.getElementById('newBillModalTitle').textContent = 'Create New Bill / Order';
-      document.getElementById('newBillForm').reset();
-      document.getElementById('installmentRowsContainer').innerHTML = '';
-      applyServicePreset();
-      openModal('newBillModal');
-    }
-
-    function openEditBillModal(id) {
-      const r = records.find(item => item.id === id);
-      if (!r) return;
-      document.getElementById('billEditId').value = r.id;
-      document.getElementById('newBillModalTitle').textContent = `Edit Order / Bill (${r.id})`;
-      document.getElementById('billClientName').value = r.clientName;
-      document.getElementById('billClientPhone').value = r.phone;
-      document.getElementById('billService').value = r.service;
-      document.getElementById('billEventDate').value = r.eventDate || '';
-      document.getElementById('billStatus').value = r.status;
-      document.getElementById('billSong').value = r.song || '';
-      document.getElementById('billTitles').value = r.titles || '';
-      document.getElementById('billPrice').value = r.price;
-      document.getElementById('billPaymentMode').value = r.paymentMode || 'PhonePe';
-      document.getElementById('billNotes').value = r.notes || '';
-      document.getElementById('installmentRowsContainer').innerHTML = '';
-      (r.installments || []).forEach(ins => addInstallmentRow(ins));
-      updateBillCalculations();
-      openModal('newBillModal');
-    }
-
-    function applyServicePreset() {
-      const srv = document.getElementById('billService').value;
-      const isAlbum = srv === 'Album Design';
-      document.getElementById('billSheetsWrap').classList.toggle('hidden', !isAlbum);
-      document.getElementById('billSongWrap').classList.toggle('hidden', isAlbum);
-      if (isAlbum) document.getElementById('billSong').value = '';
-      if (document.getElementById('billEditId').value) return;
-      if (isAlbum) {
-        applyAlbumSheetPrice();
-      } else {
-        document.getElementById('billPrice').value = SERVICE_PRESETS[srv] ?? 0;
-        updateBillCalculations();
+      } catch (e) {
+        console.error('Supabase save order exception:', e);
+        showToast('Supabase save failed! Check URL/Key.', 'error');
       }
     }
 
@@ -2103,6 +1392,81 @@
       }`;
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    // ==================== UPI & QR SETTINGS HELPERS ====================
+    function loadUpiSettings() {
+      try {
+        const saved = localStorage.getItem(UPI_STORAGE_KEY);
+        if (saved) {
+          upiSettings = { ...upiSettings, ...JSON.parse(saved) };
+        }
+      } catch (e) {}
+      renderClientPortalUpi();
+    }
+
+    function getUpiDeepLink(amount, note = 'Chinna Edit Official') {
+      const amt = Number(amount || 0);
+      const params = new URLSearchParams({
+        pa: upiSettings.upiId || 'chinnaedit@ybl',
+        pn: upiSettings.upiName || 'Chinna Edit Official',
+        cu: 'INR',
+        tn: note
+      });
+      if (amt > 0) params.set('am', amt.toFixed(2));
+      return `upi://pay?${params.toString()}`;
+    }
+
+    function getQrImageUrl(amount, note = 'Chinna Edit Official') {
+      if (upiSettings.qrUrl && upiSettings.qrUrl.trim()) {
+        return upiSettings.qrUrl.trim();
+      }
+      const upiUrl = getUpiDeepLink(amount, note);
+      return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(upiUrl)}`;
+    }
+
+    function renderClientPortalUpi() {
+      const idEl = document.getElementById('clientPortalUpiId');
+      const nameEl = document.getElementById('clientPortalUpiName');
+      const qrEl = document.getElementById('clientPortalQrImg');
+      if (idEl) idEl.textContent = upiSettings.upiId || 'chinnaedit@ybl';
+      if (nameEl) nameEl.textContent = upiSettings.upiName || 'Chinna Edit Official';
+      if (qrEl) qrEl.src = getQrImageUrl(0, 'Chinna Edit Official');
+    }
+
+    function copyUpiId() {
+      const text = upiSettings.upiId || 'chinnaedit@ybl';
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copied UPI ID: ${text}`);
+      } catch (e) {
+        showToast('Could not copy UPI ID', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function onClientServiceChange() {
+      const svc = document.getElementById('coService')?.value || '';
+      const isAlbum = svc === 'Album Design';
+      const sheetsWrap = document.getElementById('coSheetsWrap');
+      const songWrap = document.getElementById('coSongWrap');
+      const titlesWrap = document.getElementById('coTitlesWrap');
+      if (sheetsWrap) sheetsWrap.classList.toggle('hidden', !isAlbum);
+      if (songWrap) songWrap.classList.toggle('hidden', isAlbum);
+      if (titlesWrap) titlesWrap.classList.toggle('sm:col-span-2', isAlbum);
+      updateClientEstimatedPrice();
+    }
+
+    function updateClientEstimatedPrice() {
+      const el = document.getElementById('coEstimatedPrice');
+      const sheetsEl = document.getElementById('coSheets');
+      if (!el || !sheetsEl) return;
+      const sheets = Math.max(1, Number(sheetsEl.value || 1));
+      el.textContent = formatINR(sheets * ALBUM_SHEET_RATE);
     }
 
     window.addEventListener('DOMContentLoaded', () => {
