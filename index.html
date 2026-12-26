@@ -314,14 +314,23 @@
           <i class="fa-solid fa-calendar-days text-[11px]"></i>
           Monthly Report
         </button>
+        <button id="adminTabBtnClients" onclick="switchAdminTab('clients')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-zinc-400 hover:text-white flex items-center gap-1.5">
+          <i class="fa-solid fa-users text-[11px]"></i>
+          Clients
+          <span id="clientsBadge" class="px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-400 text-[10px]">0</span>
+        </button>
       </div>
 
-      <div class="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
-        <input type="text" id="adminSearchInput" oninput="renderAdminContent()" placeholder="Search name, phone, song, ID..."
-          class="w-full sm:w-64 px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-white placeholder-zinc-500 text-xs focus:outline-none focus:border-amber-500" />
-        <button onclick="openNewBillModal()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs sm:text-sm font-bold transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 whitespace-nowrap">
+      <!-- Find Bill / Search Bar & New Bill Button -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
+        <div class="relative flex-1 sm:w-64">
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs"></i>
+          <input type="text" id="adminSearchInput" oninput="renderAdminContent()" placeholder="Find Bill by ID, Phone, Name..."
+            class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-white placeholder-zinc-500 text-xs focus:outline-none focus:border-amber-500 transition" />
+        </div>
+        <button onclick="openNewBillModal()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-1.5 whitespace-nowrap">
           <i class="fa-solid fa-plus"></i>
-          <span>New Order / Bill</span>
+          <span>New Bill</span>
         </button>
       </div>
     </div>
@@ -453,6 +462,24 @@
           </table>
         </div>
         <div id="monthlyEmptyState" class="hidden py-12 text-center text-zinc-500 text-sm">No monthly data available yet.</div>
+      </div>
+    </div>
+
+    <!-- Tab 6: Clients (Grouped by Mobile Number) -->
+    <div id="tabClients" class="hidden space-y-4">
+      <div class="bg-studio-card border border-zinc-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-users text-sky-400"></i>
+            <span>Clients — Grouped by Mobile Number</span>
+          </h3>
+          <p class="text-[11px] text-zinc-400">See every client's total orders, total billed, total paid, and combined pending bill.</p>
+        </div>
+        <span id="clientsSummaryLabel" class="px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-extrabold">0 Clients</span>
+      </div>
+      <div id="clientsCardsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+      <div id="clientsEmptyState" class="hidden bg-studio-card border border-zinc-800 rounded-2xl py-12 text-center text-zinc-500 text-sm">
+        No clients found.
       </div>
     </div>
   </main>
@@ -756,7 +783,7 @@
               <th class="py-2.5 text-right">Price</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="invItemsBody">
             <tr class="border-b border-zinc-200">
               <td class="py-4 space-y-1.5">
                 <p id="invService" class="font-bold text-zinc-900 text-base">—</p>
@@ -1120,7 +1147,7 @@
     let currentAdminTab = 'orders';
     let currentClientQuery = '';
     let activeInvoiceId = null;
-
+    let activeClientInvoicePhone = null;
     function normalizeRecord(r) {
       if (!Array.isArray(r.installments)) {
         const adv = Number(r.advancePaid || 0);
@@ -1342,6 +1369,7 @@
       const r = records.find(item => item.id === id);
       if (!r) return;
       activeInvoiceId = id;
+      activeClientInvoicePhone = null;
       const paid = getPaidAmount(r);
       const bal = calcBalance(r);
 
@@ -1352,11 +1380,19 @@
       document.getElementById('invEventDate').textContent = r.eventDate || '—';
       document.getElementById('invStatus').textContent = r.status;
       document.getElementById('invPaymentMode').textContent = `${r.paymentMode || 'PhonePe'} (${getPaymentStatus(r)})`;
-      document.getElementById('invService').textContent = r.service;
-      document.getElementById('invSong').textContent = r.song || 'Not specified';
-      document.getElementById('invTitles').textContent = r.titles || 'Not specified';
-      document.getElementById('invNotes').textContent = r.notes || '';
-      document.getElementById('invPrice').textContent = formatINR(r.price);
+
+      document.getElementById('invItemsBody').innerHTML = `
+        <tr class="border-b border-zinc-200">
+          <td class="py-4 space-y-1.5">
+            <p class="font-bold text-zinc-900 text-base">${r.service}</p>
+            <p class="text-xs text-zinc-700"><span class="font-semibold">Song:</span> ${r.song || 'Not specified'}</p>
+            <p class="text-xs text-zinc-700"><span class="font-semibold">Titles:</span> ${r.titles || 'Not specified'}</p>
+            ${r.notes ? `<p class="text-xs text-zinc-500 pt-1">${r.notes}</p>` : ''}
+          </td>
+          <td class="py-4 text-right font-bold text-zinc-900 text-base align-top">${formatINR(r.price)}</td>
+        </tr>
+      `;
+
       document.getElementById('invTotal').textContent = formatINR(r.price);
       document.getElementById('invAdvance').textContent = formatINR(paid);
       document.getElementById('invBalance').textContent = formatINR(bal);
@@ -1386,7 +1422,112 @@
       openModal('invoiceModal');
     }
 
+    function openClientTotalInvoiceModal(phoneKey) {
+      const orders = records.filter(r => {
+        const clean = (r.phone || '').replace(/\D/g, '').slice(-10) || (r.phone || 'unknown').trim();
+        return clean === phoneKey;
+      });
+      if (!orders.length) return;
+
+      activeInvoiceId = null;
+      activeClientInvoicePhone = phoneKey;
+
+      const clientName = orders[0].clientName || 'Client';
+      const displayPhone = orders[0].phone || phoneKey;
+      const totalBilled = orders.reduce((s, r) => s + Number(r.price || 0), 0);
+      const totalPaid = orders.reduce((s, r) => s + getPaidAmount(r), 0);
+      const totalBal = Math.max(0, totalBilled - totalPaid);
+      const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+
+      document.getElementById('invId').textContent = `TOTAL (${orders.length} Orders)`;
+      document.getElementById('invDateTime').textContent = nowStr;
+      document.getElementById('invClientName').textContent = clientName;
+      document.getElementById('invClientPhone').textContent = displayPhone;
+      document.getElementById('invEventDate').textContent = 'Multiple Orders';
+      document.getElementById('invStatus').textContent = totalBal <= 0 ? 'All Paid' : 'Balance Pending';
+      document.getElementById('invPaymentMode').textContent = 'Combined Statement';
+
+      document.getElementById('invItemsBody').innerHTML = orders.map(r => `
+        <tr class="border-b border-zinc-200">
+          <td class="py-3 space-y-1">
+            <p class="font-bold text-zinc-900 text-sm">${r.id} — ${r.service}</p>
+            <p class="text-[11px] text-zinc-600">Date: ${r.eventDate || '—'} • Status: ${r.status}</p>
+            ${r.titles ? `<p class="text-[11px] text-zinc-600">Titles: ${r.titles}</p>` : ''}
+            ${r.song ? `<p class="text-[11px] text-zinc-600">Song: ${r.song}</p>` : ''}
+          </td>
+          <td class="py-3 text-right font-bold text-zinc-900 text-sm align-top">
+            ${formatINR(r.price)}
+            <div class="text-[10px] font-semibold text-emerald-700">Paid: ${formatINR(getPaidAmount(r))}</div>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('invTotal').textContent = formatINR(totalBilled);
+      document.getElementById('invAdvance').textContent = formatINR(totalPaid);
+      document.getElementById('invBalance').textContent = formatINR(totalBal);
+
+      document.getElementById('invUpiId').textContent = upiSettings.upiId;
+      document.getElementById('invUpiName').textContent = upiSettings.upiName;
+      document.getElementById('invQrImg').src = getQrImageUrl(totalBal, `Total Bill ${clientName}`);
+      const payLink = document.getElementById('invUpiPayLink');
+      payLink.href = getUpiDeepLink(totalBal, `Total Bill ${clientName}`);
+      payLink.classList.toggle('hidden', totalBal <= 0);
+
+      const allIns = [];
+      orders.forEach(r => {
+        (r.installments || []).forEach(ins => {
+          allIns.push({ ...ins, orderId: r.id });
+        });
+      });
+      allIns.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+      const insBody = document.getElementById('invInstallmentsBody');
+      if (allIns.length) {
+        insBody.innerHTML = allIns.map(ins => `
+          <tr>
+            <td class="py-2 px-3 text-zinc-700">${ins.date}</td>
+            <td class="py-2 px-3 font-semibold text-zinc-900">${ins.mode}</td>
+            <td class="py-2 px-3 text-zinc-600">${formatInstallmentBreakdown(ins)}</td>
+            <td class="py-2 px-3 text-zinc-600">${ins.orderId}${ins.note ? ' • ' + ins.note : ''}</td>
+            <td class="py-2 px-3 text-right font-bold text-zinc-900">${formatINR(ins.amount)}</td>
+          </tr>
+        `).join('');
+      } else {
+        insBody.innerHTML = '<tr><td colspan="5" class="py-3 px-3 text-center text-zinc-400">No payments recorded yet.</td></tr>';
+      }
+
+      openModal('invoiceModal');
+    }
+
     function shareCurrentInvoiceWhatsApp() {
+      if (activeClientInvoicePhone) {
+        const orders = records.filter(r => {
+          const clean = (r.phone || '').replace(/\D/g, '').slice(-10) || (r.phone || 'unknown').trim();
+          return clean === activeClientInvoicePhone;
+        });
+        if (!orders.length) return;
+        const clientName = orders[0].clientName || 'Client';
+        const totalBilled = orders.reduce((s, r) => s + Number(r.price || 0), 0);
+        const totalPaid = orders.reduce((s, r) => s + getPaidAmount(r), 0);
+        const totalBal = Math.max(0, totalBilled - totalPaid);
+        const orderLines = orders.map(r =>
+          `• ${r.id} | ${r.service} — ${formatINR(r.price)} (Paid: ${formatINR(getPaidAmount(r))})`
+        ).join('\n');
+        const text =
+          `*CHINNA EDIT OFFICIAL — TOTAL BILL STATEMENT*\n` +
+          `Client: ${clientName}\n` +
+          `Phone: ${orders[0].phone}\n` +
+          `Total Orders: ${orders.length}\n\n` +
+          `*Orders:*\n${orderLines}\n\n` +
+          `Grand Total: ${formatINR(totalBilled)}\n` +
+          `Total Paid: ${formatINR(totalPaid)}\n` +
+          `Total Balance Due: ${formatINR(totalBal)}\n` +
+          `\nThank you for choosing Chinna Edit Official!`;
+        const phoneDigits = (orders[0].phone || '').replace(/\D/g, '');
+        const waPhone = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
+        window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`, '_blank');
+        return;
+      }
       if (activeInvoiceId) shareWhatsApp(activeInvoiceId);
     }
 
@@ -1659,6 +1800,7 @@
       document.getElementById('tabPending').classList.toggle('hidden', tab !== 'pending');
       document.getElementById('tabPendingPayments').classList.toggle('hidden', tab !== 'pendingPayments');
       document.getElementById('tabMonthly').classList.toggle('hidden', tab !== 'monthly');
+      document.getElementById('tabClients').classList.toggle('hidden', tab !== 'clients');
       const activeCls = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition bg-amber-500 text-zinc-950';
       const inactiveCls = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-zinc-400 hover:text-white';
       document.getElementById('adminTabBtnOrders').className = tab === 'orders' ? activeCls : inactiveCls;
@@ -1666,6 +1808,7 @@
       document.getElementById('adminTabBtnPending').className = (tab === 'pending' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
       document.getElementById('adminTabBtnPendingPayments').className = (tab === 'pendingPayments' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
       document.getElementById('adminTabBtnMonthly').className = (tab === 'monthly' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
+      document.getElementById('adminTabBtnClients').className = (tab === 'clients' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
       renderAdminContent();
     }
 
@@ -1996,6 +2139,103 @@
 
       // Tab 5: Monthly Report
       renderMonthlyTab();
+
+      // Tab 6: Clients (Grouped by Mobile Number)
+      renderClientsTab(filtered);
+    }
+
+    function renderClientsTab(sourceList) {
+      const map = {};
+      (sourceList || records).forEach(r => {
+        const cleanPhone = (r.phone || '').replace(/\D/g, '').slice(-10) || (r.phone || 'unknown').trim();
+        if (!map[cleanPhone]) {
+          map[cleanPhone] = {
+            phoneKey: cleanPhone,
+            displayPhone: r.phone || cleanPhone,
+            clientName: r.clientName || 'Client',
+            orders: [],
+            totalBilled: 0,
+            totalPaid: 0,
+            totalPending: 0
+          };
+        }
+        const g = map[cleanPhone];
+        g.orders.push(r);
+        g.totalBilled += Number(r.price || 0);
+        g.totalPaid += getPaidAmount(r);
+        g.totalPending += calcBalance(r);
+      });
+
+      const clients = Object.values(map).sort((a, b) => b.totalPending - a.totalPending || b.orders.length - a.orders.length);
+      document.getElementById('clientsBadge').textContent = clients.length;
+      document.getElementById('clientsSummaryLabel').textContent = `${clients.length} Clients`;
+
+      const grid = document.getElementById('clientsCardsGrid');
+      const emptyEl = document.getElementById('clientsEmptyState');
+      if (!clients.length) {
+        grid.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+      grid.innerHTML = clients.map((c, i) => `
+        <div class="bg-studio-card border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h4 class="text-base font-extrabold text-white">${c.clientName}</h4>
+              <p class="text-xs text-zinc-400 flex items-center gap-1.5 mt-0.5">
+                <i class="fa-solid fa-phone text-[10px] text-amber-400"></i> ${c.displayPhone}
+              </p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-extrabold whitespace-nowrap">
+              ${c.orders.length} ${c.orders.length === 1 ? 'Order' : 'Orders'}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center bg-zinc-900/70 rounded-xl p-2.5 text-xs">
+            <div>
+              <span class="text-zinc-500 block">Total Bill</span>
+              <span class="font-bold text-white">${formatINR(c.totalBilled)}</span>
+            </div>
+            <div>
+              <span class="text-zinc-500 block">Paid</span>
+              <span class="font-bold text-emerald-400">${formatINR(c.totalPaid)}</span>
+            </div>
+            <div>
+              <span class="text-zinc-500 block">Pending Bill</span>
+              <span class="font-extrabold ${c.totalPending > 0 ? 'text-rose-400' : 'text-emerald-400'}">${formatINR(c.totalPending)}</span>
+            </div>
+          </div>
+
+          <div class="space-y-1.5 pt-2 border-t border-zinc-800/80">
+            <button type="button" onclick="openClientTotalInvoiceModal('${c.phoneKey}')"
+              class="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold flex items-center justify-center gap-1.5 transition shadow">
+              <i class="fa-solid fa-file-invoice"></i>
+              <span>Total Bill / Invoice (${c.orders.length} Orders)</span>
+            </button>
+            <button type="button" onclick="document.getElementById('clientOrdersList-${i}').classList.toggle('hidden')"
+              class="w-full py-2 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-bold text-amber-400 flex items-center justify-between transition">
+              <span>View All ${c.orders.length} Orders</span>
+              <i class="fa-solid fa-chevron-down text-[10px]"></i>
+            </button>
+            <div id="clientOrdersList-${i}" class="hidden space-y-2 pt-1.5">
+              ${c.orders.map(o => `
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-zinc-950/70 border border-zinc-800/80 rounded-xl px-3 py-2 text-xs">
+                  <div>
+                    <span class="font-bold text-amber-400">${o.id}</span>
+                    <span class="text-zinc-300 ml-1">${o.service}</span>
+                    <div class="text-[11px] text-zinc-500">Bill: ${formatINR(o.price)} • Due: <span class="${calcBalance(o) > 0 ? 'text-rose-400 font-bold' : 'text-emerald-400'}">${formatINR(calcBalance(o))}</span></div>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    ${calcBalance(o) > 0 ? `<button onclick="openQuickPayModal('${o.id}')" class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-[11px] font-bold">+ Pay</button>` : ''}
+                    <button onclick="openInvoiceModal('${o.id}')" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-[11px] font-bold">Bill</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `).join('');
     }
 
     function getMonthKey(dateStr) {
