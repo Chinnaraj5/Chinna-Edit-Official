@@ -232,11 +232,6 @@
             <span>Find My Bill</span>
           </button>
         </div>
-        <p class="text-[11px] text-zinc-500 mt-2">
-          Demo orders: <button onclick="demoLookup('CEO-1001')" class="text-amber-400 hover:underline font-semibold">CEO-1001</button> •
-          <button onclick="demoLookup('9123456789')" class="text-amber-400 hover:underline font-semibold">9123456789</button> •
-          <button onclick="demoLookup('CEO-1003')" class="text-amber-400 hover:underline font-semibold">CEO-1003</button>
-        </p>
       </div>
 
       <div id="clientLookupResults" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
@@ -597,19 +592,6 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-semibold text-zinc-300 mb-1">Song Link / Song Name</label>
-            <input type="text" id="billSong" placeholder="URL or song name"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-sm focus:outline-none focus:border-amber-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-zinc-300 mb-1">Titles / Text</label>
-            <input type="text" id="billTitles" placeholder="e.g. Karthik Weds Anusha"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-sm focus:outline-none focus:border-amber-500" />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
             <label class="block text-xs font-semibold text-zinc-300 mb-1">Total Amount (₹) *</label>
             <input type="number" id="billPrice" min="0" required oninput="updateBillCalculations()"
               class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-sm focus:outline-none focus:border-amber-500" />
@@ -787,17 +769,7 @@
               <th class="py-2.5 text-right">Price</th>
             </tr>
           </thead>
-          <tbody id="invItemsBody">
-            <tr class="border-b border-zinc-200">
-              <td class="py-4 space-y-1.5">
-                <p id="invService" class="font-bold text-zinc-900 text-base">—</p>
-                <p class="text-xs text-zinc-700"><span class="font-semibold">Song:</span> <span id="invSong">—</span></p>
-                <p class="text-xs text-zinc-700"><span class="font-semibold">Titles:</span> <span id="invTitles">—</span></p>
-                <p id="invNotes" class="text-xs text-zinc-500 pt-1">—</p>
-              </td>
-              <td id="invPrice" class="py-4 text-right font-bold text-zinc-900 text-base align-top">₹0</td>
-            </tr>
-          </tbody>
+          <tbody id="invItemsBody"></tbody>
         </table>
 
         <!-- Installment History Table inside Invoice -->
@@ -1060,19 +1032,19 @@
     </div>
   </div>
 
-  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <!-- ==================== APPLICATION SCRIPT (NO LOCALSTORAGE) ==================== -->
   <script>
-    const STORAGE_KEY = 'chinna_edit_official_records_v3';
-    const UPI_STORAGE_KEY = 'chinna_edit_official_upi_v1';
-    const AUTH_STORAGE_KEY = 'chinna_edit_official_admin_session_v1';
-    const SUPA_CONFIG_KEY = 'chinna_edit_official_supabase_v1';
-    // Paste your Supabase Project URL and Anon Key below for automatic sync
     const DEFAULT_SUPABASE_URL = 'https://kkclvtkdigpjseulymrl.supabase.co';
     const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrY2x2dGtkaWdwanNldWx5bXJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxNzU4OTIsImV4cCI6MjExMzc1MTg5Mn0.V-hebmkgqGeQ-ryUyqFUUKeaHlRiXzyYrpIWofJD1zo';
+
+    // In-memory config only (never saved to localStorage)
+    let activeSupaUrl = DEFAULT_SUPABASE_URL;
+    let activeSupaKey = DEFAULT_SUPABASE_KEY;
     let supabaseClient = null;
+
     const ALBUM_SHEET_RATE = 70;
     const SERVICE_PRESETS = {
-      'Album Design': 2100, // default 30 sheets x ₹70
+      'Album Design': 2100,
       'Pre Wedding': 3000,
       'Pre Birthday': 2500,
       'Wedding Teaser': 3000,
@@ -1089,62 +1061,6 @@
       qrUrl: ''
     };
 
-    const SEED_DATA = [
-      {
-        id: 'CEO-1001',
-        clientName: 'Karthik Reddy',
-        phone: '9876543210',
-        service: 'Pre Wedding',
-        song: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-        titles: 'Karthik Weds Anusha • 20 Dec 2026',
-        eventDate: '2026-12-20',
-        billDateTime: '2026-12-21T10:30',
-        price: 3000,
-        paymentMode: 'Split',
-        installments: [
-          { id: 'INS-1', date: '2026-12-10', mode: 'PhonePe', cashAmount: 0, phonepeAmount: 1000, amount: 1000, note: 'Booking Advance' },
-          { id: 'INS-2', date: '2026-12-20', mode: 'Split', cashAmount: 500, phonepeAmount: 500, amount: 1000, note: '2nd Installment' }
-        ],
-        status: 'In Progress',
-        notes: 'Cinematic 3-min Pre Wedding video + 2 Reels included.'
-      },
-      {
-        id: 'CEO-1002',
-        clientName: 'Sravani & Vamshi',
-        phone: '9123456789',
-        service: 'Wedding Teaser',
-        song: 'Kallu Moosi Yochisthe - Acoustic Remix',
-        titles: 'Sravani & Vamshi • Forever Begins',
-        eventDate: '2026-12-10',
-        billDateTime: '2026-12-12T15:15',
-        price: 3000,
-        paymentMode: 'PhonePe',
-        installments: [
-          { id: 'INS-3', date: '2026-12-05', mode: 'PhonePe', cashAmount: 0, phonepeAmount: 1500, amount: 1500, note: 'Advance' },
-          { id: 'INS-4', date: '2026-12-12', mode: 'PhonePe', cashAmount: 0, phonepeAmount: 1500, amount: 1500, note: 'Final Balance' }
-        ],
-        status: 'Delivered',
-        notes: '2-minute highlight teaser with traditional Telugu background score.'
-      },
-      {
-        id: 'CEO-1003',
-        clientName: 'Prashanth Kumar',
-        phone: '9988776655',
-        service: 'Pre Birthday',
-        song: 'Happy Birthday Little Star Instrumental',
-        titles: 'Baby Aarav Turns 1 • 28 Dec 2026',
-        eventDate: '2026-12-28',
-        billDateTime: '2026-12-24T11:00',
-        price: 2500,
-        paymentMode: 'Cash',
-        installments: [
-          { id: 'INS-5', date: '2026-12-24', mode: 'Cash', cashAmount: 1000, phonepeAmount: 0, amount: 1000, note: 'Advance Cash' }
-        ],
-        status: 'Pending Editing',
-        notes: 'Cute slow-motion cuts with cartoon intro title.'
-      }
-    ];
-
     let records = [];
     let isAdminLoggedIn = false;
     let showingClientViewInAdmin = false;
@@ -1152,6 +1068,7 @@
     let currentClientQuery = '';
     let activeInvoiceId = null;
     let activeClientInvoicePhone = null;
+
     function normalizeRecord(r) {
       if (!Array.isArray(r.installments)) {
         const adv = Number(r.advancePaid || 0);
@@ -1168,73 +1085,33 @@
       return r;
     }
 
-    function loadRecords() {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          records = JSON.parse(saved).map(normalizeRecord);
-        } else {
-          records = SEED_DATA.map(r => normalizeRecord({ ...r }));
-          saveRecords();
-        }
-      } catch (e) {
-        records = SEED_DATA.map(r => normalizeRecord({ ...r }));
-      }
-    }
-
-    function saveRecords() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-      } catch (e) {
-        showToast('Could not save data locally.', 'error');
-      }
-      syncRecordsToSupabase();
-    }
-
     function initSupabase() {
       try {
-        const cfg = JSON.parse(localStorage.getItem(SUPA_CONFIG_KEY) || '{}');
-        const url = cfg.url || DEFAULT_SUPABASE_URL;
-        const key = cfg.key || DEFAULT_SUPABASE_KEY;
-        if (url && key && window.supabase) {
-          supabaseClient = window.supabase.createClient(url, key);
+        if (activeSupaUrl && activeSupaKey && window.supabase) {
+          supabaseClient = window.supabase.createClient(activeSupaUrl, activeSupaKey);
         }
-      } catch (e) {}
+      } catch (e) {
+        console.error('Supabase init error:', e);
+      }
     }
 
     async function loadFromSupabase() {
+      if (!supabaseClient) initSupabase();
       if (!supabaseClient) return;
       try {
         const { data, error } = await supabaseClient.from('chinna_orders').select('id, data');
-        if (!error && Array.isArray(data) && data.length > 0) {
+        if (!error && Array.isArray(data)) {
           records = data.map(row => normalizeRecord(row.data));
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
           if (isAdminLoggedIn) renderAdminContent();
           if (currentClientQuery) renderClientLookup();
         }
         const { data: setRow } = await supabaseClient.from('chinna_settings').select('value').eq('key', 'upi').maybeSingle();
         if (setRow && setRow.value) {
           upiSettings = { ...upiSettings, ...setRow.value };
-          localStorage.setItem(UPI_STORAGE_KEY, JSON.stringify(upiSettings));
           renderClientPortalUpi();
         }
-      } catch (e) {}
-    }
-
-    async function syncRecordsToSupabase() {
-      if (!supabaseClient) return;
-      try {
-        const rows = records.map(r => ({ id: r.id, data: r, updated_at: new Date().toISOString() }));
-        if (rows.length > 0) {
-          const { error } = await supabaseClient.from('chinna_orders').upsert(rows, { onConflict: 'id' });
-          if (error) {
-            console.error('Supabase sync error:', error);
-            showToast('Supabase sync error: ' + error.message, 'error');
-          }
-        }
       } catch (e) {
-        console.error('Supabase sync exception:', e);
-        showToast('Supabase connection error!', 'error');
+        console.error('Supabase load error:', e);
       }
     }
 
@@ -1275,7 +1152,7 @@
       document.getElementById('calcBalance').textContent = formatINR(bal);
     }
 
-    document.getElementById('newBillForm').addEventListener('submit', (e) => {
+    document.getElementById('newBillForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const editId = document.getElementById('billEditId').value;
       const now = new Date();
@@ -1295,17 +1172,20 @@
         notes: document.getElementById('billNotes').value.trim()
       };
 
+      let targetOrder;
       if (editId) {
         const idx = records.findIndex(r => r.id === editId);
-        if (idx !== -1) records[idx] = { ...records[idx], ...payload };
-        showToast(`Updated ${editId}!`);
+        if (idx !== -1) {
+          records[idx] = { ...records[idx], ...payload };
+          targetOrder = records[idx];
+        }
       } else {
         const newId = generateOrderId();
-        records.unshift({ id: newId, billDateTime: now.toISOString().slice(0, 16), ...payload });
-        showToast(`Created Order & Bill ${newId}!`);
+        targetOrder = { id: newId, billDateTime: now.toISOString().slice(0, 16), ...payload };
+        records.unshift(targetOrder);
       }
 
-      saveRecords();
+      if (targetOrder) await saveOrderToSupabase(targetOrder);
       closeModal('newBillModal');
       renderAdminContent();
     });
@@ -1332,7 +1212,7 @@
       document.getElementById('qpSplitWrap').classList.toggle('hidden', !isSplit);
     }
 
-    document.getElementById('quickPayForm').addEventListener('submit', (e) => {
+    document.getElementById('quickPayForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('qpOrderId').value;
       const idx = records.findIndex(r => r.id === id);
@@ -1362,7 +1242,7 @@
 
       records[idx].installments = records[idx].installments || [];
       records[idx].installments.push({ id: `INS-${Date.now()}`, date, mode, cashAmount, phonepeAmount, amount, note });
-      saveRecords();
+      await saveOrderToSupabase(records[idx]);
       closeModal('quickPayModal');
       renderAdminContent();
       showToast(`Recorded ${formatINR(amount)} (${mode}) for ${id}!`);
@@ -1562,7 +1442,6 @@
         const pdfBlob = await html2pdf().set(opt).from(element).outputPdf('blob');
         const pdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
 
-        // Mobile / supported browsers: native share sheet (direct WhatsApp PDF attach!)
         if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
           await navigator.share({
             title: `Invoice — ${rawId}`,
@@ -1573,7 +1452,6 @@
           return;
         }
 
-        // Desktop fallback: download PDF + open client's WhatsApp chat
         const url = URL.createObjectURL(pdfBlob);
         const a = document.createElement('a');
         a.href = url;
@@ -1712,17 +1590,7 @@
       toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
-    // ==================== UPI & QR SETTINGS HELPERS ====================
-    function loadUpiSettings() {
-      try {
-        const saved = localStorage.getItem(UPI_STORAGE_KEY);
-        if (saved) {
-          upiSettings = { ...upiSettings, ...JSON.parse(saved) };
-        }
-      } catch (e) {}
-      renderClientPortalUpi();
-    }
-
+    // ==================== UPI & QR HELPERS ====================
     function getUpiDeepLink(amount, note = 'Chinna Edit Official') {
       const amt = Number(amount || 0);
       const params = new URLSearchParams({
@@ -1831,7 +1699,6 @@
     function logoutAdmin() {
       isAdminLoggedIn = false;
       showingClientViewInAdmin = false;
-      try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
       updateAuthUI();
       showToast('Logged out successfully.');
     }
@@ -1895,9 +1762,9 @@
       if (ok) {
         isAdminLoggedIn = true;
         showingClientViewInAdmin = false;
-        try { localStorage.setItem(AUTH_STORAGE_KEY, '1'); } catch (err) {}
         closeModal('loginModal');
         updateAuthUI();
+        await loadFromSupabase();
         renderAdminContent();
         showToast('Welcome back, Admin!');
       } else {
@@ -1919,6 +1786,7 @@
       const now = new Date();
       now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
 
+      await loadFromSupabase();
       const newOrder = {
         id: generateOrderId(),
         clientName: document.getElementById('coName').value.trim(),
@@ -1936,22 +1804,16 @@
       };
 
       records.unshift(newOrder);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
       await saveOrderToSupabase(newOrder);
       document.getElementById('clientOrderForm').reset();
       onClientServiceChange();
       openClientPayModal(newOrder.id);
     });
 
-    function demoLookup(q) {
-      document.getElementById('clientLookupInput').value = q;
-      runClientLookup();
-    }
-
     async function runClientLookup() {
       currentClientQuery = document.getElementById('clientLookupInput').value.trim().toLowerCase();
       if (!currentClientQuery) return;
-      if (supabaseClient) await loadFromSupabase();
+      await loadFromSupabase();
       renderClientLookup();
     }
 
@@ -2075,7 +1937,6 @@
         amount: amt,
         note: `${app}${ref ? ' • UTR: ' + ref : ''}`
       });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
       await saveOrderToSupabase(records[idx]);
       closeModal('clientPayModal');
       if (isAdminLoggedIn) renderAdminContent();
@@ -2410,10 +2271,6 @@
       if (!id) return;
 
       records = records.filter(r => r.id !== id);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-      } catch (e) {}
-
       if (supabaseClient) {
         try {
           const { error } = await supabaseClient.from('chinna_orders').delete().eq('id', id);
@@ -2423,10 +2280,8 @@
             showToast(`Order ${id} deleted from Supabase!`);
           }
         } catch (e) {
-          showToast('Deleted locally, failed to sync delete.', 'error');
+          showToast('Failed to delete from Supabase.', 'error');
         }
-      } else {
-        showToast(`Order ${id} deleted.`);
       }
 
       closeModal('deleteOrderModal');
@@ -2516,7 +2371,6 @@
         upiName: document.getElementById('setUpiName').value.trim(),
         qrUrl: document.getElementById('setQrUrl').value.trim()
       };
-      localStorage.setItem(UPI_STORAGE_KEY, JSON.stringify(upiSettings));
       renderClientPortalUpi();
       if (supabaseClient) {
         try {
@@ -2524,40 +2378,28 @@
         } catch (err) {}
       }
       closeModal('upiSettingsModal');
-      showToast('UPI & QR settings saved!');
+      showToast('UPI & QR settings saved to Supabase!');
     });
 
     function openCloudSettingsModal() {
-      try {
-        const cfg = JSON.parse(localStorage.getItem(SUPA_CONFIG_KEY) || '{}');
-        document.getElementById('setSupaUrl').value = cfg.url || DEFAULT_SUPABASE_URL;
-        document.getElementById('setSupaKey').value = cfg.key || DEFAULT_SUPABASE_KEY;
-      } catch (e) {}
+      document.getElementById('setSupaUrl').value = activeSupaUrl;
+      document.getElementById('setSupaKey').value = activeSupaKey;
       openModal('cloudSettingsModal');
     }
 
     document.getElementById('cloudSettingsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const url = document.getElementById('setSupaUrl').value.trim();
-      const key = document.getElementById('setSupaKey').value.trim();
-      localStorage.setItem(SUPA_CONFIG_KEY, JSON.stringify({ url, key }));
+      activeSupaUrl = document.getElementById('setSupaUrl').value.trim();
+      activeSupaKey = document.getElementById('setSupaKey').value.trim();
       initSupabase();
       await loadFromSupabase();
       closeModal('cloudSettingsModal');
-      showToast('Supabase settings saved & synced!');
+      showToast('Supabase synced!');
     });
 
     window.addEventListener('DOMContentLoaded', () => {
-      loadRecords();
-      loadUpiSettings();
+      renderClientPortalUpi();
       onClientServiceChange();
-      try {
-        if (localStorage.getItem(AUTH_STORAGE_KEY) === '1') {
-          isAdminLoggedIn = true;
-          updateAuthUI();
-          renderAdminContent();
-        }
-      } catch (e) {}
       initSupabase();
       loadFromSupabase();
     });
