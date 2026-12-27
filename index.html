@@ -895,7 +895,7 @@
         <div class="text-center sm:text-left space-y-1.5 flex-1">
           <p class="text-xs font-bold text-white">Or Scan QR Code with Any App</p>
           <div class="flex items-center justify-center sm:justify-start gap-2">
-            <code id="cpUpiId" class="px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-700 text-amber-400 text-xs font-bold">chinnaedit@ybl</code>
+            <code id="cpUpiId" class="px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-700 text-amber-400 text-xs font-bold">7673977847@ptsbi</code>
             <button type="button" onclick="copyUpiId()" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-semibold">Copy</button>
           </div>
           <p class="text-[11px] text-zinc-400">Payee: <span id="cpUpiName" class="text-zinc-200 font-semibold">Chinna Edit Official</span></p>
@@ -1056,7 +1056,7 @@
     };
 
     let upiSettings = {
-      upiId: 'chinnaedit@ybl',
+      upiId: '7673977847@ptsbi',
       upiName: 'Chinna Edit Official',
       qrUrl: ''
     };
@@ -1594,7 +1594,7 @@
     function getUpiDeepLink(amount, note = 'Chinna Edit Official') {
       const amt = Number(amount || 0);
       const params = new URLSearchParams({
-        pa: upiSettings.upiId || 'chinnaedit@ybl',
+        pa: upiSettings.upiId || '7673977847@ptsbi',
         pn: upiSettings.upiName || 'Chinna Edit Official',
         cu: 'INR',
         tn: note
@@ -1615,13 +1615,13 @@
       const idEl = document.getElementById('clientPortalUpiId');
       const nameEl = document.getElementById('clientPortalUpiName');
       const qrEl = document.getElementById('clientPortalQrImg');
-      if (idEl) idEl.textContent = upiSettings.upiId || 'chinnaedit@ybl';
+      if (idEl) idEl.textContent = upiSettings.upiId || '7673977847@ptsbi';
       if (nameEl) nameEl.textContent = upiSettings.upiName || 'Chinna Edit Official';
       if (qrEl) qrEl.src = getQrImageUrl(0, 'Chinna Edit Official');
     }
 
     function copyUpiId() {
-      const text = upiSettings.upiId || 'chinnaedit@ybl';
+      const text = upiSettings.upiId || '7673977847@ptsbi';
       const ta = document.createElement('textarea');
       ta.value = text;
       document.body.appendChild(ta);
